@@ -1,0 +1,222 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: >
+  PageUp Monitoring - AWS resources only: events queue (SQS + dead-letter queue), private screenshot bucket (S3),
+  and least-privilege IAM for admin-web and the consumer, which run outside AWS. Same settings as
+  infra/sqs-setup.ps1 and infra/s3-setup.ps1. Live-view (KVS) signaling channels are created on demand by
+  admin-web, so they are not in this template; only the permission for them is.
+
+Parameters:
+  QueueName:
+    Type: String
+    Default: monitoring-events
+    AllowedPattern: '[A-Za-z0-9_-]{1,76}'
+  BucketName:
+    Type: String
+    Default: ''
+    Description: Screenshot bucket name (globally unique). Leave empty to use pageup-monitoring-screenshots-<account>-<region>.
+  KvsChannelPrefix:
+    Type: String
+    Default: monitoring
+    Description: Must equal KVS_CHANNEL_PREFIX in admin-web (channels are <prefix>-<deviceId>).
+    AllowedPattern: '[A-Za-z0-9_.-]{1,40}'
+  CreateIamUsers:
+    Type: String
+    Default: 'true'
+    AllowedValues: ['true', 'false']
+    Description: >
+      Create one IAM user each for admin-web and the consumer (their servers are outside AWS). Access keys are
+      NOT created here (they would end up in the stack); create them in the IAM console afterwards.
+
+  WorkerInAdminWeb:
+    Type: String
+    Default: 'true'
+    AllowedValues: ['true', 'false']
+    Description: >
+      true = admin-web also runs the background worker (single deployment, RUN_WORKER on), so its user also
+      gets the consumer permissions. false = a separate consumer deployment does that work.
+
+Conditions:
+  AutoBucketName: !Equals [!Ref BucketName, '']
+  WithUsers: !Equals [!Ref CreateIamUsers, 'true']
+  AdminWebRunsWorker: !Equals [!Ref WorkerInAdminWeb, 'true']
+
+Resources:
+  # ---------------------------------------------------------------- SQS: agent events -> consumer
+  EventsDeadLetterQueue:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: !Sub '${QueueName}-dlq'
+      MessageRetentionPeriod: 1209600          # 14 days to inspect failed messages
+      SqsManagedSseEnabled: true
+
+  EventsQueue:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: !Ref QueueName
+      MessageRetentionPeriod: 345600           # 4 days: covers a long weekend of consumer downtime
+      VisibilityTimeout: 60
+      ReceiveMessageWaitTimeSeconds: 20        # long polling
+      SqsManagedSseEnabled: true
+      RedrivePolicy:
+        deadLetterTargetArn: !GetAtt EventsDeadLetterQueue.Arn
+        maxReceiveCount: 5
+
+  # One policy per queue: SQS allows exactly one resource per statement.
+  EventsQueuePolicy:
+    Type: AWS::SQS::QueuePolicy
+    Properties:
+      Queues: [!Ref EventsQueue]
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: DenyInsecureTransport
+            Effect: Deny
+            Principal: '*'
+            Action: 'sqs:*'
+            Resource: !GetAtt EventsQueue.Arn
+            Condition: { Bool: { 'aws:SecureTransport': 'false' } }
+
+  EventsDeadLetterQueuePolicy:
+    Type: AWS::SQS::QueuePolicy
+    Properties:
+      Queues: [!Ref EventsDeadLetterQueue]
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: DenyInsecureTransport
+            Effect: Deny
+            Principal: '*'
+            Action: 'sqs:*'
+            Resource: !GetAtt EventsDeadLetterQueue.Arn
+            Condition: { Bool: { 'aws:SecureTransport': 'false' } }
+
+  # ---------------------------------------------------------------- S3: screenshots (24 h)
+  ScreenshotBucket:
+    Type: AWS::S3::Bucket
+    # Retained if the stack is deleted (a non-empty bucket cannot be deleted by CloudFormation anyway).
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BucketName: !If [AutoBucketName, !Sub 'pageup-monitoring-screenshots-${AWS::AccountId}-${AWS::Region}', !Ref BucketName]
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        IgnorePublicAcls: true
+        BlockPublicPolicy: true
+        RestrictPublicBuckets: true
+      OwnershipControls:
+        Rules: [{ ObjectOwnership: BucketOwnerEnforced }]
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault: { SSEAlgorithm: AES256 }
+      # Backstop only: the consumer deletes screenshots at exactly 24 h. Lifecycle is day-granular (~48 h).
+      LifecycleConfiguration:
+        Rules:
+          - Id: expire-screenshots
+            Status: Enabled
+            ExpirationInDays: 1
+            AbortIncompleteMultipartUpload: { DaysAfterInitiation: 1 }
+
+  ScreenshotBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref ScreenshotBucket
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: DenyInsecureTransport
+            Effect: Deny
+            Principal: '*'
+            Action: 's3:*'
+            Resource: [!GetAtt ScreenshotBucket.Arn, !Sub '${ScreenshotBucket.Arn}/*']
+            Condition: { Bool: { 'aws:SecureTransport': 'false' } }
+
+  # ---------------------------------------------------------------- IAM (least privilege)
+  AdminWebPolicy:
+    Type: AWS::IAM::ManagedPolicy
+    Properties:
+      Description: PageUp Monitoring admin-web - send events, presign screenshot upload/view, sign live-view (KVS) URLs
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: SendEvents
+            Effect: Allow
+            Action: sqs:SendMessage
+            Resource: !GetAtt EventsQueue.Arn
+          - Sid: PresignScreenshots
+            Effect: Allow
+            Action: [s3:PutObject, s3:GetObject]
+            Resource: !Sub '${ScreenshotBucket.Arn}/*'
+          - Sid: LiveViewSignaling
+            Effect: Allow
+            Action:
+              - kinesisvideo:CreateSignalingChannel
+              - kinesisvideo:DescribeSignalingChannel
+              - kinesisvideo:GetSignalingChannelEndpoint
+              - kinesisvideo:GetIceServerConfig
+              - kinesisvideo:ConnectAsMaster
+              - kinesisvideo:ConnectAsViewer
+              - kinesisvideo:TagResource
+            Resource: !Sub 'arn:${AWS::Partition}:kinesisvideo:${AWS::Region}:${AWS::AccountId}:channel/${KvsChannelPrefix}-*/*'
+
+  ConsumerPolicy:
+    Type: AWS::IAM::ManagedPolicy
+    Properties:
+      Description: PageUp Monitoring consumer - drain the events queue, delete screenshots after 24 h
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: DrainEvents
+            Effect: Allow
+            Action: [sqs:ReceiveMessage, sqs:DeleteMessage, sqs:GetQueueAttributes]
+            Resource: !GetAtt EventsQueue.Arn
+          - Sid: PurgeScreenshots
+            Effect: Allow
+            Action: s3:DeleteObject
+            Resource: !Sub '${ScreenshotBucket.Arn}/*'
+
+  AdminWebUser:
+    Type: AWS::IAM::User
+    Condition: WithUsers
+    Properties:
+      UserName: !Sub '${AWS::StackName}-admin-web'
+      ManagedPolicyArns: !If
+        - AdminWebRunsWorker
+        - [!Ref AdminWebPolicy, !Ref ConsumerPolicy]
+        - [!Ref AdminWebPolicy]
+
+  ConsumerUser:
+    Type: AWS::IAM::User
+    Condition: WithUsers
+    Properties:
+      UserName: !Sub '${AWS::StackName}-consumer'
+      ManagedPolicyArns: [!Ref ConsumerPolicy]
+
+Outputs:
+  SqsQueueUrl:
+    Description: SQS_QUEUE_URL for admin-web and the consumer
+    Value: !Ref EventsQueue
+  SqsDeadLetterQueueUrl:
+    Description: Failed events land here after 5 attempts
+    Value: !Ref EventsDeadLetterQueue
+  S3Bucket:
+    Description: S3_BUCKET for admin-web and the consumer
+    Value: !Ref ScreenshotBucket
+  Region:
+    Description: AWS_REGION and KVS_REGION
+    Value: !Ref AWS::Region
+  KvsChannelPrefix:
+    Description: KVS_CHANNEL_PREFIX for admin-web
+    Value: !Ref KvsChannelPrefix
+  AdminWebIamUser:
+    Condition: WithUsers
+    Description: Create an access key for this user (IAM console) and give it to admin-web only
+    Value: !Ref AdminWebUser
+  ConsumerIamUser:
+    Condition: WithUsers
+    Description: Only for a separate consumer deployment (WorkerInAdminWeb=false); create an access key for it then
+    Value: !Ref ConsumerUser
+  AdminWebPolicyArn:
+    Value: !Ref AdminWebPolicy
+  ConsumerPolicyArn:
+    Value: !Ref ConsumerPolicy

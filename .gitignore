@@ -1,0 +1,10 @@
+node_modules/
+.next/
+.env
+dist/
+.devrun/
+bin/
+obj/
+*.user
+.env.local
+.env.*.local

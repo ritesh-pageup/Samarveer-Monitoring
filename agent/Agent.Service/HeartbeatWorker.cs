@@ -1,0 +1,78 @@
+using PageUp.Monitoring.Shared;
+
+namespace PageUp.Monitoring.Agent;
+
+/// <summary>
+/// Liveness ping every HeartbeatSeconds (server-set: 15 s normally, 5 s during a live session); a 'stopping'
+/// ping on clean stop so no disconnect alert is raised. The response carries settings and live commands
+/// (startLive / stopLive), handed to the LiveCoordinator.
+/// </summary>
+public sealed class HeartbeatWorker(DeviceRegistrar registrar, AgentSettingsStore settings, LiveCoordinator live, ILogger<HeartbeatWorker> log)
+    : BackgroundService
+{
+    // One client for the process: the final 'stopping' ping reuses the warm connection (shutdown time is short).
+    private MonitoringApiClient? _client;
+    private MonitoringApiClient Client => _client ??= registrar.CreateClient(TimeSpan.FromSeconds(10));
+
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        var client = Client;
+        var failures = 0;
+        do
+        {
+            try
+            {
+                await SendAsync(client, "running", stoppingToken);
+                if (failures > 0) log.LogInformation("Heartbeat restored after {Failures} failures", failures);
+                failures = 0;
+            }
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+            {
+                break;
+            }
+            catch (Exception ex)
+            {
+                if (failures++ % 20 == 0) log.LogWarning("Heartbeat failed ({Failures}x): {Error}", failures, ex.Message);
+            }
+        }
+        while (await WaitAsync(TimeSpan.FromSeconds(Math.Clamp(settings.Current.HeartbeatSeconds, 5, 300)), stoppingToken));
+    }
+
+    public override async Task StopAsync(CancellationToken cancellationToken)
+    {
+        await base.StopAsync(cancellationToken);
+        try
+        {
+            using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            cts.CancelAfter(TimeSpan.FromSeconds(3));
+            await SendAsync(Client, "stopping", cts.Token);
+        }
+        catch (Exception ex)
+        {
+            log.LogInformation("Could not send stopping heartbeat: {Error}", ex.Message);
+        }
+    }
+
+    private async Task SendAsync(MonitoringApiClient client, string state, CancellationToken ct)
+    {
+        var token = await registrar.GetTokenAsync(ct);
+        HeartbeatResult r;
+        try
+        {
+            r = await client.HeartbeatAsync(token, ActiveUser.Current(), state, live.CurrentSessionId, ct);
+        }
+        catch (ApiException ex) when (ex.IsUnauthorized)
+        {
+            token = await registrar.ReregisterAsync(token, ct);
+            r = await client.HeartbeatAsync(token, ActiveUser.Current(), state, live.CurrentSessionId, ct);
+        }
+        settings.Update(r.Settings);
+        if (state != "stopping") live.Handle(r);
+    }
+
+    private static async Task<bool> WaitAsync(TimeSpan delay, CancellationToken ct)
+    {
+        try { await Task.Delay(delay, ct); return true; }
+        catch (OperationCanceledException) { return false; }
+    }
+}

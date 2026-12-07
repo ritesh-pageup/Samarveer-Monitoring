@@ -1,0 +1,13 @@
+# sam deploy reads this (run from infra/sam). Change region/parameters here or answer sam deploy --guided.
+version = 0.1
+
+[default.global.parameters]
+stack_name = "pageup-monitoring"
+region = "ap-south-1"
+
+[default.deploy.parameters]
+capabilities = "CAPABILITY_NAMED_IAM"
+confirm_changeset = true
+resolve_s3 = false
+parameter_overrides = "QueueName=\"monitoring-events\" KvsChannelPrefix=\"monitoring\" CreateIamUsers=\"true\" WorkerInAdminWeb=\"true\""
+tags = "app=\"pageup-monitoring\""

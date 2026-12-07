@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- DEV ONLY: a headless KVS viewer that counts received video frames (prototype / TURN fallback test). Not shipped. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\..\Agent.Helper\KvsSignaling.cs" Link="KvsSignaling.cs" />
+    <ProjectReference Include="..\..\Agent.Shared\Agent.Shared.csproj" />
+    <PackageReference Include="SIPSorcery" Version="10.0.21" /><!-- >= 10.0.14: fixes GHSA-28gm-jrmw-xx93 and GHSA-jwjp-4649-v8jp (remote DoS). Encoders is bridged in Vp8Encoder.cs. -->
+    <PackageReference Include="SIPSorceryMedia.Encoders" Version="10.0.4" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Console" Version="10.0.15" />
+  </ItemGroup>
+</Project>

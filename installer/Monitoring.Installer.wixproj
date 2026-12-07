@@ -1,0 +1,11 @@
+<Project Sdk="WixToolset.Sdk/5.0.2">
+  <!-- WiX v5.0.2 (MS-RL, pre-OSMF). Only native Windows Installer features are used, so no WiX code ships
+       inside the MSI: registration runs our own signed PageUp.Monitoring.Setup.exe as a custom action. -->
+  <PropertyGroup>
+    <OutputName>PageUpMonitoringAgent</OutputName>
+    <InstallerPlatform>x64</InstallerPlatform>
+    <AgentVersion Condition="'$(AgentVersion)' == ''">0.1.0</AgentVersion>
+    <DistDir Condition="'$(DistDir)' == ''">$(MSBuildThisFileDirectory)..\dist\agent</DistDir>
+    <DefineConstants>DistDir=$(DistDir);AgentVersion=$(AgentVersion)</DefineConstants>
+  </PropertyGroup>
+</Project>

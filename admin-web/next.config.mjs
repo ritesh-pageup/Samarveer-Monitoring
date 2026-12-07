@@ -1,0 +1,56 @@
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const prod = process.env.NODE_ENV === 'production';
+
+// Content Security Policy. Next.js's hydration scripts are inline, hence 'unsafe-inline' for scripts (no
+// nonces: pages are dynamic anyway). Screenshots load from presigned S3 URLs, live view signals over KVS wss.
+// Set only in production: next dev needs eval and its own websocket.
+const csp = [
+  "default-src 'self'",
+  "script-src 'self' 'unsafe-inline'",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob: https://*.amazonaws.com",
+  "connect-src 'self' https://*.amazonaws.com wss://*.amazonaws.com",
+  "media-src 'self' blob:",
+  "font-src 'self'",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+  "frame-ancestors 'none'",
+].join('; ');
+
+const securityHeaders = [
+  { key: 'X-Content-Type-Options', value: 'nosniff' },
+  { key: 'X-Frame-Options', value: 'DENY' },
+  { key: 'Referrer-Policy', value: 'same-origin' },
+  { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=(), payment=(), usb=()' },
+  { key: 'Cross-Origin-Opener-Policy', value: 'same-origin' },
+  ...(prod ? [
+    { key: 'Content-Security-Policy', value: csp },
+    // Browsers ignore HSTS on plain http, so this is harmless until the panel is behind HTTPS.
+    { key: 'Strict-Transport-Security', value: 'max-age=31536000' },
+  ] : []),
+];
+
+/** @type {import('next').NextConfig} */
+export default {
+  // Self-contained server for containers / any Node host: .next/standalone/admin-web/server.js
+  output: 'standalone',
+  // @monitoring/core lives in ../server-core (file: dependency).
+  transpilePackages: ['@monitoring/core'],
+  serverExternalPackages: ['pg', '@aws-sdk/client-sqs', 'exceljs', 'pdfmake'],
+  outputFileTracingRoot: path.join(here, '..'),
+  // pdfmake is loaded with a webpackIgnore'd import (see server-core/src/export.js), so make sure the
+  // standalone output carries it, and pdfkit's standard fonts, which it loads by computed path.
+  outputFileTracingIncludes: { '/api/reports/export': ['./node_modules/pdfmake/**/*', './node_modules/pdfkit/**/*'] },
+  poweredByHeader: false,
+  async headers() {
+    return [
+      { source: '/:path*', headers: securityHeaders },
+      // Agent API and health check: never cached by proxies.
+      { source: '/api/:path*', headers: [{ key: 'Cache-Control', value: 'no-store' }] },
+    ];
+  },
+};

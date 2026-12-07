@@ -1,0 +1,16 @@
+# Build context for admin-web/Dockerfile and consumer/Dockerfile is this folder (they need ../server-core).
+**/node_modules
+**/.next
+**/.env
+**/.env.*
+!**/.env.example
+!**/.env.production.example
+agent
+installer
+dist
+.devrun
+dev
+infra
+**/*.md
+**/test
+docker-compose*.yml

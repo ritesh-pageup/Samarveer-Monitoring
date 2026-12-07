@@ -1,0 +1,9 @@
+# Local stand-ins for AWS (Phases 1-2): SQS + S3 via LocalStack.
+# The database is the Samarveer one (samarveer-auto-parts-backend/docker-compose.local.yml locally);
+# the monitoring tables are added to it by admin-web's migrations (npm run migrate).
+services:
+  localstack:
+    image: localstack/localstack:3.8
+    environment:
+      SERVICES: sqs,s3
+    ports: ["54566:4566"]
