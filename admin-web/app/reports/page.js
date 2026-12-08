@@ -1,16 +1,20 @@
+import { FileSpreadsheet, FileText } from 'lucide-react';
 import { REPORTS, buildReport, describeFilters, formatCell, reportFilterOptions, resolvePeriod, todayIst } from '@monitoring/core';
 import { pool } from '@/lib/server';
 import { reportParams } from '@/lib/reportParams';
 import PrintButton from './print-button';
+import ReportFilters from './report-filters';
 
 export const dynamic = 'force-dynamic';
 
 const PREVIEW_ROWS = 500;
 const NUMERIC = new Set(['duration', 'percent', 'int', 'time']);
+const btn = 'inline-flex items-center gap-sm px-base py-sm rounded bg-light-surface border border-light-border font-label text-label-md text-light-text hover:bg-light-surface-muted';
 
+// Reports (design: UI-example ReportsView.tsx) on the real report engine: preview here, Excel / PDF via the export API.
 export default async function ReportsPage({ searchParams }) {
   const sp = await searchParams;
-  const params = { report: 'working-hours', period: 'day', status: 'active', ...reportParams((k) => (Array.isArray(sp[k]) ? sp[k][0] : sp[k])) };
+  const params = { report: 'working-hours', period: 'week', status: 'active', ...reportParams((k) => (Array.isArray(sp[k]) ? sp[k][0] : sp[k])) };
   const today = todayIst();
   const opts = await reportFilterOptions(pool);
 
@@ -27,85 +31,64 @@ export default async function ReportsPage({ searchParams }) {
     department: opts.departments.find((d) => d.id === spec.filters.designationId)?.name,
   }) : '';
   const qs = new URLSearchParams(Object.entries(params).filter(([, v]) => v)).toString();
-  let defaultPeriod = null;
-  try { defaultPeriod = resolvePeriod(params, today); } catch { /* shown as error above */ }
+  let period = null;
+  try { period = resolvePeriod(params, today); } catch { /* shown as error */ }
 
   return (
-    <main className="report-page">
-      <header className="no-print">
-        <h1>Reports</h1>
-        <p className="muted">Working hours, productivity and daily activity, by IST day. Export to Excel or PDF, or print.</p>
-      </header>
+    <main className="flex-1 w-full max-w-[1600px] mx-auto px-base md:px-xl py-xl flex flex-col gap-base">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-base">
+        <div>
+          <h1 className="font-display text-display-lg-mobile md:text-display-lg text-light-text">Reports</h1>
+          <p className="font-body text-body-md text-light-text-muted">Working hours, productivity and daily activity, by IST day</p>
+        </div>
+        {spec && (
+          <div className="flex flex-wrap items-center gap-sm no-print">
+            <a className={btn} href={`/api/reports/export?format=xlsx&${qs}`}><FileSpreadsheet className="w-base h-base text-status-working-text" aria-hidden="true" /><span>Export Excel</span></a>
+            <a className={btn} href={`/api/reports/export?format=pdf&${qs}`}><FileText className="w-base h-base text-light-danger" aria-hidden="true" /><span>Export PDF</span></a>
+            <PrintButton className={btn} />
+          </div>
+        )}
+      </div>
 
-      <form className="filters no-print" method="get">
-        <label>Report
-          <select name="report" defaultValue={params.report}>
-            {Object.entries(REPORTS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-          </select>
-        </label>
-        <label>Period
-          <select name="period" defaultValue={params.period}>
-            <option value="day">Day</option><option value="week">Week (Mon–Sun)</option>
-            <option value="month">Month</option><option value="range">Custom range</option>
-          </select>
-        </label>
-        <label>Date (day/week/month) <input type="date" name="date" defaultValue={params.date ?? today} max={today} /></label>
-        <label>From (custom) <input type="date" name="from" defaultValue={params.from ?? defaultPeriod?.from ?? today} /></label>
-        <label>To (custom) <input type="date" name="to" defaultValue={params.to ?? defaultPeriod?.to ?? today} /></label>
-        <label>Employee
-          <select name="employee" defaultValue={params.employee ?? ''}>
-            <option value="">All employees</option>
-            {opts.employees.map((e) => <option key={e.id} value={e.id}>{e.name}{e.employee_no ? ` (${e.employee_no})` : ''}{e.is_active ? '' : ' · inactive'}</option>)}
-          </select>
-        </label>
-        <label>Department
-          <select name="department" defaultValue={params.department ?? ''}>
-            <option value="">All departments</option>
-            {opts.departments.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
-            <option value="none">No designation</option>
-          </select>
-        </label>
-        <label>Employees
-          <select name="status" defaultValue={params.status}>
-            <option value="active">Active</option><option value="inactive">Inactive</option><option value="all">All</option>
-          </select>
-        </label>
-        <button type="submit">Show</button>
-      </form>
+      <ReportFilters params={params} reports={REPORTS} employees={opts.employees} departments={opts.departments} today={today}
+        defaults={{ from: period?.from ?? today, to: period?.to ?? today }} />
 
-      {error && <p className="login-error" role="alert">{error}</p>}
+      {error && <p role="alert" className="rounded-md bg-status-offline-bg px-base py-md font-body text-body-md text-status-offline-text">{error}</p>}
       {spec && (
         <>
-          <div className="report-head">
-            <div>
-              <h2>{spec.title}</h2>
-              <p className="muted">{subtitle}</p>
-            </div>
-            <div className="report-actions no-print">
-              <a className="btn" href={`/api/reports/export?format=xlsx&${qs}`}>Excel</a>
-              <a className="btn" href={`/api/reports/export?format=pdf&${qs}`}>PDF</a>
-              <PrintButton />
-            </div>
+          <div>
+            <h2 className="font-title text-title-md text-light-text">{spec.title}</h2>
+            <p className="font-body text-body-sm text-light-text-muted">{subtitle}</p>
           </div>
-          {spec.rows.length > PREVIEW_ROWS && (
-            <p className="notice no-print">Showing the first {PREVIEW_ROWS} of {spec.rows.length} rows. Excel and PDF contain all of them.</p>
-          )}
-          <table className="report">
-            <thead>
-              <tr>{spec.columns.map((c) => <th key={c.key} className={NUMERIC.has(c.type) ? 'num' : ''}>{c.label}</th>)}</tr>
-            </thead>
-            <tbody>
-              {spec.rows.length === 0 && <tr><td colSpan={spec.columns.length} className="muted">No data for this period and filters.</td></tr>}
-              {spec.rows.slice(0, PREVIEW_ROWS).map((r, i) => (
-                <tr key={i} className={r.kind}>
-                  {spec.columns.map((c) => (
-                    <td key={c.key} className={NUMERIC.has(c.type) ? 'num' : ''}>{formatCell(c.type, r.values[c.key])}</td>
-                  ))}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          {spec.notes.map((n) => <p key={n} className="muted report-note">{n}</p>)}
+          <section aria-label="Report preview" className="bg-light-surface border border-light-border rounded-md overflow-hidden">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse">
+                <thead className="bg-light-surface-muted border-b border-light-border">
+                  <tr>{spec.columns.map((c) => <th key={c.key} scope="col" className={`px-base py-md font-label text-label-sm text-light-text-muted ${NUMERIC.has(c.type) ? 'text-right' : ''}`}>{c.label}</th>)}</tr>
+                </thead>
+                <tbody className="divide-y divide-light-border tabular-nums">
+                  {spec.rows.length === 0 && (
+                    <tr><td colSpan={spec.columns.length} className="px-base py-xl text-center font-body text-body-md text-light-text-muted">No activity in this period for these filters.</td></tr>
+                  )}
+                  {spec.rows.slice(0, PREVIEW_ROWS).map((r, i) => {
+                    const rowCls = r.kind === 'total' ? 'bg-light-surface-muted font-title text-title-md text-light-text border-t-2 border-light-border'
+                      : r.kind === 'subtotal' ? 'bg-light-surface-muted font-label text-label-md text-light-text' : 'hover:bg-light-surface-muted font-body text-body-md text-light-text';
+                    return (
+                      <tr key={i} className={rowCls}>
+                        {spec.columns.map((c) => (
+                          <td key={c.key} className={`px-base py-md ${NUMERIC.has(c.type) ? 'text-right' : ''}`}>{formatCell(c.type, r.values[c.key])}</td>
+                        ))}
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+            <div className="px-base py-md border-t border-light-border font-body text-body-sm text-light-text-muted tabular-nums">
+              {spec.rows.length > PREVIEW_ROWS ? `Showing ${PREVIEW_ROWS} of ${spec.rows.length} rows · export for the full report` : `${spec.rows.length} rows`}
+            </div>
+          </section>
+          {spec.notes.map((n) => <p key={n} className="font-body text-body-sm text-light-text-muted">{n}</p>)}
         </>
       )}
     </main>

@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.Json;
 using PageUp.Monitoring.Shared;
 
 namespace PageUp.Monitoring.Agent;
@@ -16,6 +17,8 @@ public sealed class LiveCoordinator(HelperHost helper, DeviceRegistrar registrar
     private readonly SemaphoreSlim _gate = new(1, 1);
     private volatile string? _current;
     private int _helperVersion = -1;
+    private int _appliedFps;
+    private int _appliedKbps;
     private CancellationToken _stopping;
 
     /// <summary>The live session this PC is serving (reported in each heartbeat), or null.</summary>
@@ -26,6 +29,31 @@ public sealed class LiveCoordinator(HelperHost helper, DeviceRegistrar registrar
     {
         if (r.StopLiveSessionId is not null) _ = Task.Run(() => StopAsync(r.StopLiveSessionId, "server: session ended"));
         if (r.StartLiveSessionId is not null && r.StartLiveJson is not null) _ = Task.Run(() => StartAsync(r.StartLiveSessionId, r.StartLiveJson));
+        if (r.ReconfigureLiveSessionId is not null && r.ReconfigureLiveSessionId == _current
+            && (r.ReconfigureFps != _appliedFps || r.ReconfigureKbps != _appliedKbps))
+            _ = Task.Run(() => ReconfigureAsync(r.ReconfigureLiveSessionId, r.ReconfigureFps, r.ReconfigureKbps));
+    }
+
+    /// <summary>Apply a mid-session quality change (new FPS / bitrate) to the running session, without reconnecting.</summary>
+    private async Task ReconfigureAsync(string sessionId, int fps, int kbps)
+    {
+        await _gate.WaitAsync(_stopping);
+        try
+        {
+            if (_current != sessionId || (fps == _appliedFps && kbps == _appliedKbps)) return;
+            await helper.ReconfigureLiveAsync(fps, kbps, _stopping);
+            _appliedFps = fps;
+            _appliedKbps = kbps;
+            log.LogInformation("Live session {Session}: encoder set to {Fps} FPS, {Kbps} kbps", sessionId, fps, kbps);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            log.LogWarning("Live reconfigure failed: {Error}", ex.Message);
+        }
+        finally
+        {
+            _gate.Release();
+        }
     }
 
     private async Task StartAsync(string sessionId, string json)
@@ -54,6 +82,12 @@ public sealed class LiveCoordinator(HelperHost helper, DeviceRegistrar registrar
             }
             _current = sessionId;
             _helperVersion = helper.ConnectionVersion;
+            try
+            {
+                var cfg = JsonSerializer.Deserialize<LiveMasterConfig>(json);
+                if (cfg is not null) { _appliedFps = cfg.Fps; _appliedKbps = cfg.TargetKbps; }
+            }
+            catch (JsonException) { /* the quality heartbeat will reconcile it */ }
             log.LogInformation("Live session {Session}: connected, waiting for the viewer", sessionId);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)

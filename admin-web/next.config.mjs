@@ -38,6 +38,8 @@ const securityHeaders = [
 export default {
   // Self-contained server for containers / any Node host: .next/standalone/admin-web/server.js
   output: 'standalone',
+  // NEXT_DIST_DIR: build somewhere else (e.g. a check build while `next dev` uses .next).
+  distDir: process.env.NEXT_DIST_DIR || '.next',
   // @monitoring/core lives in ../server-core (file: dependency).
   transpilePackages: ['@monitoring/core'],
   serverExternalPackages: ['pg', '@aws-sdk/client-sqs', 'exceljs', 'pdfmake'],

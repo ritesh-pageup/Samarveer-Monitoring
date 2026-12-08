@@ -35,7 +35,7 @@ using var single = new Mutex(true, @"Local\PageUpMonitoringHelper", out var firs
 if (!first) return 0; // already running in this session
 
 // Tray icon + live-view banner from the start (disclosure); the live publisher is created on first use.
-var notice = new LiveIndicator();
+// var notice = new LiveIndicator();
 LiveHost? live = null;
 var liveSelfTest = Vp8Encoder.SelfTest();
 var logPath = Path.Combine(Path.GetTempPath(), "PageUp.Monitoring.Helper.log");
@@ -59,7 +59,7 @@ while (DateTime.UtcNow - lastConnected < giveUpAfter)
         while (true)
         {
             var req = CaptureRequest.Read(reader); // EndOfStreamException when the service disconnects
-            if (req.Command == HelperProtocol.CmdExit) { notice.Hide(); return 0; }
+            if (req.Command == HelperProtocol.CmdExit) { /*notice.Hide(); */return 0; }
             if (req.Command == HelperProtocol.CmdLiveConfig)
             {
                 var len = req.MaxWidth;
@@ -71,7 +71,7 @@ while (DateTime.UtcNow - lastConnected < giveUpAfter)
                     var cfg = System.Text.Json.JsonSerializer.Deserialize<LiveMasterConfig>(json);
                     if (cfg is not null)
                     {
-                        live ??= new LiveHost(HelperLog, notice);
+                        live ??= new LiveHost(HelperLog, null);
                         // Reply only once connected to KVS (or failed), so the service can tell the server "ready".
                         if (live.StartAsync(cfg).GetAwaiter().GetResult()) status = HelperProtocol.StatusOk;
                     }
@@ -83,6 +83,13 @@ while (DateTime.UtcNow - lastConnected < giveUpAfter)
             if (req.Command == HelperProtocol.CmdLiveStop)
             {
                 live?.StopAsync("stopped by the service").GetAwaiter().GetResult();
+                new IdleResponse(HelperProtocol.StatusOk, live?.Flags ?? 0).Write(writer);
+                lastConnected = DateTime.UtcNow;
+                continue;
+            }
+            if (req.Command == HelperProtocol.CmdLiveReconfig)
+            {
+                live?.Reconfigure(req.MaxWidth, req.JpegQuality); // MaxWidth = fps, JpegQuality = target kbps
                 new IdleResponse(HelperProtocol.StatusOk, live?.Flags ?? 0).Write(writer);
                 lastConnected = DateTime.UtcNow;
                 continue;
@@ -118,5 +125,5 @@ while (DateTime.UtcNow - lastConnected < giveUpAfter)
         Thread.Sleep(2000);
     }
 }
-notice.Hide();
+//notice.Hide();
 return 0;

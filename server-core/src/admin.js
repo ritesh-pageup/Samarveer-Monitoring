@@ -15,14 +15,15 @@ export async function audit(db, actor, action, { targetType = null, targetId = n
   );
 }
 
-export async function listAudit(pool, { limit = 200 } = {}) {
+export async function listAudit(pool, { limit = 200, deviceId = null } = {}) {
   const { rows } = await pool.query(
     `SELECT a.*, e.name AS actor_name, d.machine_name
        FROM monitoring.audit_log a
        LEFT JOIN public.employees e ON e.id = a.actor_employee_id
        LEFT JOIN monitoring.devices d ON a.target_type = 'device' AND d.id = a.target_id
+      WHERE ($2::uuid IS NULL OR (a.target_type = 'device' AND a.target_id = $2))
       ORDER BY a.at DESC LIMIT $1`,
-    [Math.min(limit, 1000)]
+    [Math.min(limit, 1000), deviceId]
   );
   return rows;
 }

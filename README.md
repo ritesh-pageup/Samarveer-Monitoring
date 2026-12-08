@@ -278,6 +278,12 @@ PageUp.Monitoring.Setup.exe --server http://localhost:3100 --enrollment-key <key
 PageUp.Monitoring.Agent.exe --DataDir=C:\temp\mon            # Ctrl+C = clean stop
 ```
 
+## Admin panel UI
+
+The redesigned panel (Dashboard, Devices tiles + device detail tabs, Reports) follows `docs/UI_REDESIGN.md`
+and the Stitch design in `../UI-example`. Styling: Tailwind CSS v4 with the design tokens in
+`admin-web/app/globals.css`; icons: lucide-react.
+
 ## Deploy
 
 ### 1. Database (the Samarveer production PostgreSQL)

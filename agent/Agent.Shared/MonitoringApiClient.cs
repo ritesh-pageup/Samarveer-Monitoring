@@ -18,7 +18,16 @@ public sealed class MonitoringApiClient(HttpClient http)
 {
     public static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
-    public static HttpClient CreateHttp(string serverUrl, TimeSpan? timeout = null) => new()
+    /// <summary>
+    /// Connections are recycled every 2 minutes and closed after 30 s idle, so a connection from before sleep /
+    /// hibernate or a network change is never reused for long, and the server's name is looked up again regularly.
+    /// </summary>
+    public static HttpClient CreateHttp(string serverUrl, TimeSpan? timeout = null) => new(new SocketsHttpHandler
+    {
+        PooledConnectionLifetime = TimeSpan.FromMinutes(2),
+        PooledConnectionIdleTimeout = TimeSpan.FromSeconds(30),
+        ConnectTimeout = TimeSpan.FromSeconds(10),
+    })
     {
         BaseAddress = new Uri(serverUrl.TrimEnd('/') + "/"),
         Timeout = timeout ?? TimeSpan.FromSeconds(20),
@@ -46,7 +55,15 @@ public sealed class MonitoringApiClient(HttpClient http)
         }
         if (data.TryGetProperty("stopLive", out var stop) && stop.ValueKind == JsonValueKind.Object && stop.TryGetProperty("sessionId", out var stid))
             stopId = stid.GetString();
-        return new HeartbeatResult(data.Deserialize<AgentSettings>(Json), startId, startJson, stopId);
+        var captureNow = data.TryGetProperty("captureNow", out var cn) && cn.ValueKind == JsonValueKind.True;
+        string? reconfigId = null; int reconfigFps = 0, reconfigKbps = 0;
+        if (data.TryGetProperty("liveReconfigure", out var rc) && rc.ValueKind == JsonValueKind.Object)
+        {
+            reconfigId = rc.TryGetProperty("sessionId", out var rsid) ? rsid.GetString() : null;
+            if (rc.TryGetProperty("fps", out var rfps) && rfps.ValueKind == JsonValueKind.Number) reconfigFps = rfps.GetInt32();
+            if (rc.TryGetProperty("targetKbps", out var rk) && rk.ValueKind == JsonValueKind.Number) reconfigKbps = rk.GetInt32();
+        }
+        return new HeartbeatResult(data.Deserialize<AgentSettings>(Json), startId, startJson, stopId, captureNow, reconfigId, reconfigFps, reconfigKbps);
     }
 
     /// <summary>Tell the server this PC is connected to the live session's KVS channel (the viewer may now offer).</summary>
@@ -76,6 +93,14 @@ public sealed class MonitoringApiClient(HttpClient http)
 
     public Task SendEventsAsync(string token, IReadOnlyList<AgentEvent> events, CancellationToken ct = default) =>
         PostAsync(token, "api/agent/events", new { events }, ct);
+
+    /// <summary>Uninstall check (no device token: the admin's one-time code is the credential). Throws ApiException 403
+    /// for a wrong, expired or used code.</summary>
+    public async Task VerifyUninstallAsync(string machineGuid, string code, CancellationToken ct = default)
+    {
+        using var req = new HttpRequestMessage(HttpMethod.Post, "api/agent/uninstall/verify") { Content = JsonContent.Create(new { machineGuid, code }, options: Json) };
+        await SendAsync<Envelope<JsonElement>>(req, ct);
+    }
 
     private async Task<JsonElement> PostAsync(string token, string path, object body, CancellationToken ct)
     {

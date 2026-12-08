@@ -1,5 +1,5 @@
 import {
-  agentSettings, authenticateDevice, HEARTBEAT_SECONDS, liveCommandForAgent, liveSettings, recordHeartbeat,
+  agentSettings, authenticateDevice, HEARTBEAT_SECONDS, liveCommandForAgent, liveSettings, recordHeartbeat, takeCaptureRequest,
 } from '@monitoring/core';
 import { handle, kvs, pool, readJson } from '@/lib/server';
 
@@ -12,7 +12,8 @@ const UUID = /^[0-9a-f-]{36}$/i;
  * Body { windowsUser?, agentVersion?, state?: 'running' | 'stopping', liveSessionId?: uuid | null }
  * -> { heartbeatSeconds, screenshotsEnabled, screenshotIntervalSeconds, screenshotMaxWidth, screenshotJpegQuality,
  *      idleThresholdSeconds, liveEnabled, startLive?: { sessionId, signalingUrl, iceServers, maxWidth, fps, targetKbps },
- *      stopLive?: { sessionId } }
+ *      stopLive?: { sessionId }, captureNow?: true }
+ * captureNow: an admin pressed "Request screenshot" - take one screenshot now (agent 0.4+; older agents ignore it).
  * Goes straight to Postgres (one-row update), not through SQS: it's liveness, so it must be current.
  * Until an admin assigns the PC to an employee, screenshotsEnabled is false (status only) and assigned: false.
  * The response is also how commands reach the agent (plan change C1): SQS is never used for commands.
@@ -39,6 +40,7 @@ export async function POST(request) {
         // A KVS/AWS problem must never break the heartbeat; the next one retries.
         console.error('[heartbeat] live command failed:', err.message);
       }
+      if (device.assigned && await takeCaptureRequest(pool, device.id)) data.captureNow = true;
     }
     return Response.json({ success: true, data });
   });

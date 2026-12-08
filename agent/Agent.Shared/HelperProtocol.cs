@@ -26,6 +26,9 @@ public static class HelperProtocol
     public const byte CmdLiveStop = 5;
     /// <summary>Report live state (flags).</summary>
     public const byte CmdLiveStatus = 6;
+    /// <summary>Change the live encoder mid-session: request's MaxWidth field = fps, JpegQuality field = target kbps.
+    /// The publisher swaps its VP8 encoder without touching the WebRTC connection.</summary>
+    public const byte CmdLiveReconfig = 7;
     public const long LiveFlagSignaling = 1;  // connected to the KVS channel as master
     public const long LiveFlagStreaming = 2;  // a viewer is receiving video
     public const int MaxLiveConfigBytes = 64 * 1024;

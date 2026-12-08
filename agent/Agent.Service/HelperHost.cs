@@ -60,6 +60,14 @@ public sealed class HelperHost(ILogger<HelperHost> log) : BackgroundService
             return IdleResponse.Read(c.Reader);
         }, "live config", ct);
 
+    /// <summary>Change the live encoder's FPS / target kbps mid-session (quality switch). Null when no helper is connected.</summary>
+    public Task<IdleResponse?> ReconfigureLiveAsync(int fps, int targetKbps, CancellationToken ct) =>
+        RequestAsync(c =>
+        {
+            new CaptureRequest(HelperProtocol.CmdLiveReconfig, fps, targetKbps).Write(c.Writer);
+            return IdleResponse.Read(c.Reader);
+        }, "live reconfigure", ct);
+
     public Task<IdleResponse?> StopLiveAsync(CancellationToken ct) =>
         RequestAsync(c =>
         {

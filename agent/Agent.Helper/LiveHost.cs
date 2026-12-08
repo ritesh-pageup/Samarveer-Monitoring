@@ -47,6 +47,9 @@ public sealed class LiveHost
         catch (TimeoutException) { _log("live: KVS connect timed out"); await StopAsync("connect timeout"); return false; }
     }
 
+    /// <summary>Change the encoder's FPS / bitrate on the running session (quality switch), without reconnecting.</summary>
+    public void Reconfigure(int fps, int targetKbps) => _publisher.Reconfigure(fps, targetKbps);
+
     /// <summary>End the session: stop streaming, hide the notice and disconnect from KVS.</summary>
     public async Task StopAsync(string why)
     {

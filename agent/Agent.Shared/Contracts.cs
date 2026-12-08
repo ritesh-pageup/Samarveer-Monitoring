@@ -33,7 +33,9 @@ public sealed record AgentSettings(
     bool LiveEnabled = false);
 
 /// <summary>Heartbeat response: settings plus live commands (plan change C1: commands come only this way).</summary>
-public sealed record HeartbeatResult(AgentSettings? Settings, string? StartLiveSessionId, string? StartLiveJson, string? StopLiveSessionId);
+/// CaptureNow: an admin pressed "Request screenshot" in the panel - take one screenshot now.
+public sealed record HeartbeatResult(AgentSettings? Settings, string? StartLiveSessionId, string? StartLiveJson, string? StopLiveSessionId, bool CaptureNow = false,
+    string? ReconfigureLiveSessionId = null, int ReconfigureFps = 0, int ReconfigureKbps = 0);
 
 public sealed record PresignRequest(Guid ScreenshotId, DateTimeOffset CapturedAt, int Bytes);
 public sealed record PresignResult(string UploadUrl, string Key, int ExpiresIn, Dictionary<string, string>? Headers);

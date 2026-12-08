@@ -8,3 +8,4 @@ obj/
 *.user
 .env.local
 .env.*.local
+.next-*/

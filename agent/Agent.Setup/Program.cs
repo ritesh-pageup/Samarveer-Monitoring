@@ -35,7 +35,7 @@ internal static class Setup
         _context = string.Join(Environment.NewLine, new[]
         {
             $"Setup version: {DeviceInfo.AgentVersion}",
-            $"Mode: {(opt.Has("register-only") ? "register-only (MSI)" : opt.Has("configure-service") ? "configure-service (MSI)" : opt.Has("remove-data") ? "remove-data (MSI)" : opt.Has("uninstall") ? "uninstall" : opt.Has("status") ? "status" : "install")}",
+            $"Mode: {(opt.Has("verify-uninstall") ? "verify-uninstall (MSI)" : opt.Has("register-only") ? "register-only (MSI)" : opt.Has("configure-service") ? "configure-service (MSI)" : opt.Has("remove-data") ? "remove-data (MSI)" : opt.Has("uninstall") ? "uninstall" : opt.Has("status") ? "status" : "install")}",
             $"Server: {opt.Get("server") ?? "(saved config)"}",
             $"PC: {Environment.MachineName}   Account: {WindowsIdentity.GetCurrent().Name}",
         });
@@ -58,7 +58,13 @@ internal static class Setup
             if (opt.Has("configure-service")) { ConfigureService(); return 0; }
             if (opt.Has("register-only")) opt.Set("no-service");
             if (opt.Has("status")) return Status();
-            if (opt.Has("uninstall")) return Uninstall();
+            if (opt.Has("verify-uninstall")) return await VerifyUninstallAsync(opt);
+            if (opt.Has("uninstall"))
+            {
+                // Same protection as the MSI: no removal without the admin's one-time code.
+                var verified = await VerifyUninstallAsync(opt);
+                return verified != 0 ? verified : Uninstall();
+            }
             return await InstallAsync(opt);
         }
         catch (Exception ex)
@@ -119,6 +125,27 @@ internal static class Setup
         {
             // Not elevated (dev runs) or no access to the event log: the console output still has the message.
         }
+    }
+
+    /// <summary>
+    /// Uninstall protection: only with a one-time code an admin created for this PC in the panel (Devices -> Uninstall
+    /// code). Checked by the server against this PC's machine GUID, so it works even if the local config is damaged.
+    /// Exit 0 = allowed. Anything else makes the MSI uninstall fail and roll back (nothing is removed).
+    /// </summary>
+    private static async Task<int> VerifyUninstallAsync(Options opt)
+    {
+        var code = opt.Get("code");
+        if (code is null)
+            return Fail("Uninstalling needs a one-time uninstall code: an admin creates it in the panel (Devices -> Uninstall code). " +
+                        "Then run uninstall-agent.cmd, or: msiexec /x <product> UNINSTALLKEY=<code>");
+        var server = opt.Get("server") ?? AgentConfig.Load()?.ServerUrl;
+        if (string.IsNullOrWhiteSpace(server)) return Fail("The agent's server address is unknown: add SERVER=<url> to the uninstall command.");
+        var client = new MonitoringApiClient(MonitoringApiClient.CreateHttp(server));
+        Console.WriteLine($"Checking the uninstall code with {server} ...");
+        await WithRetryAsync("Checking the uninstall code", async () => { await client.VerifyUninstallAsync(DeviceInfo.MachineGuid(), code); return true; });
+        Console.WriteLine("   Uninstall code accepted.");
+        LogEvent("Uninstall authorized with a one-time code from the panel.", EventLogEntryType.Information, 1003);
+        return 0;
     }
 
     private static async Task<int> InstallAsync(Options opt)
@@ -334,7 +361,8 @@ internal static class Setup
 
     private static void PrintUsage() => Console.WriteLine("""
         PageUp.Monitoring.Setup.exe --server <monitoring url> --enrollment-key <key> [--yes] [--no-service]
-        PageUp.Monitoring.Setup.exe --status | --uninstall
+        PageUp.Monitoring.Setup.exe --status
+        PageUp.Monitoring.Setup.exe --uninstall --code <one-time uninstall code from the panel>
         (The employee is assigned by an admin in the panel: Devices.)
         """);
 }

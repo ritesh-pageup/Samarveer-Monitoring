@@ -7,10 +7,10 @@ namespace PageUp.Monitoring.Agent;
 /// outbox (the server writes the row only from that event, i.e. after the image is in S3) → remove from
 /// spool. A crash between steps just repeats them: same key, same event id, deduped on the server.
 /// </summary>
-public sealed class ScreenshotUploader(ScreenshotSpool spool, Outbox outbox, DeviceRegistrar registrar, ILogger<ScreenshotUploader> log)
+public sealed class ScreenshotUploader(ScreenshotSpool spool, Outbox outbox, DeviceRegistrar registrar, NetworkWatcher network, ILogger<ScreenshotUploader> log)
     : BackgroundService
 {
-    private static readonly TimeSpan MaxBackoff = TimeSpan.FromMinutes(5);
+    private static readonly TimeSpan MaxBackoff = TimeSpan.FromMinutes(2);
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -34,9 +34,10 @@ public sealed class ScreenshotUploader(ScreenshotSpool spool, Outbox outbox, Dev
             }
             catch (Exception ex)
             {
-                log.LogWarning("Screenshot upload failed ({Pending} pending), retrying in {Delay}s: {Error}",
-                    spool.List().Count, (int)backoff.TotalSeconds, ex.Message);
-                await Task.Delay(backoff, stoppingToken).ContinueWith(_ => { }, TaskScheduler.Default);
+                network.OnFailure(ex);
+                log.LogWarning("Screenshot upload failed ({Pending} pending), retrying in {Delay}s or when the network is back: {Error}",
+                    spool.List().Count, (int)backoff.TotalSeconds, NetworkWatcher.Describe(ex));
+                await network.WaitAsync(backoff, stoppingToken);
                 backoff = TimeSpan.FromTicks(Math.Min(backoff.Ticks * 2, MaxBackoff.Ticks));
             }
         }

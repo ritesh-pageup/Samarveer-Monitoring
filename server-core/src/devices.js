@@ -129,24 +129,32 @@ export async function authenticateDevice(pool, authorizationHeader) {
 export async function recordHeartbeat(pool, deviceId, body = {}) {
   const windowsUser = str(body, 'windowsUser');
   const agentVersion = str(body, 'agentVersion', { max: 50 });
-  const stopping = body?.state === 'stopping';
+  // 'stopping': Windows is shutting down (normal, no alert). 'service_stopping' (agent 0.3+): the service is being
+  // stopped while Windows keeps running - an upgrade, an authorized uninstall, or someone stopping/removing it.
+  // The sweeper raises 'agent_stopped' if it isn't back within STOPPED_ALERT_SECONDS and wasn't an authorized uninstall.
+  const shutdown = body?.state === 'stopping';
+  const serviceStop = body?.state === 'service_stopping';
   await pool.query(
     `UPDATE monitoring.devices
         SET last_seen = NOW(),
             status = $2,
             windows_user = COALESCE($3, windows_user),
             agent_version = COALESCE($4, agent_version),
+            stop_reason = CASE WHEN $5 THEN (CASE WHEN uninstalled_at > NOW() - INTERVAL '15 minutes' THEN 'uninstalled' ELSE 'service_stop' END)
+                               ELSE NULL END,
+            stopped_at = CASE WHEN $5 THEN NOW() ELSE NULL END,
+            uninstalled_at = CASE WHEN $5 OR $6 THEN uninstalled_at ELSE NULL END,
             updated_at = NOW()
       WHERE id = $1 AND status <> 'disabled'`,
-    [deviceId, stopping ? 'offline' : 'online', windowsUser, agentVersion]
+    [deviceId, shutdown || serviceStop ? 'offline' : 'online', windowsUser, agentVersion, serviceStop, shutdown]
   );
-  if (!stopping) await resolveOfflineAlert(pool, deviceId);
+  if (!shutdown && !serviceStop) await resolveOfflineAlert(pool, deviceId);
 }
 
 async function resolveOfflineAlert(db, deviceId) {
   await db.query(
     `UPDATE monitoring.alerts SET resolved_at = NOW()
-      WHERE device_id = $1 AND kind = 'agent_offline' AND resolved_at IS NULL`,
+      WHERE device_id = $1 AND kind IN ('agent_offline', 'agent_stopped') AND resolved_at IS NULL`,
     [deviceId]
   );
 }

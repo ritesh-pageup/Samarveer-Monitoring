@@ -53,6 +53,28 @@ test('C2: quality chosen at start reaches the agent in startLive', async () => {
   assert.deepEqual(hist.map((h) => h.quality), ['standard', 'hq']);
 });
 
+test('mid-session quality change reaches the agent via the heartbeat (no new session/audit)', async () => {
+  const fakeMaster = async () => ({ signalingUrl: 'wss://example.invalid/', iceServers: [] });
+  await core.recordHeartbeat(pool, devB, {}); // keep devB online
+  const { session } = await core.startLiveSession(pool, null, devB, bob, opts()); // standard
+  // Agent already on the session: the heartbeat carries the current encoder settings for reconcile.
+  let c = await core.liveCommandForAgent(pool, null, devB, session.id, { settings: settings(), getMasterConfig: fakeMaster });
+  assert.equal(c.liveReconfigure.sessionId, session.id);
+  assert.deepEqual([c.liveReconfigure.fps, c.liveReconfigure.targetKbps], [10, 900]);
+
+  const changed = await core.changeLiveQuality(pool, session.id, bob, 'hq', settings());
+  assert.deepEqual([changed.quality, changed.fps, changed.targetKbps], ['hq', 15, 1500]);
+  c = await core.liveCommandForAgent(pool, null, devB, session.id, { settings: settings(), getMasterConfig: fakeMaster });
+  assert.deepEqual([c.liveReconfigure.fps, c.liveReconfigure.targetKbps], [15, 1500]);
+
+  await assert.rejects(core.changeLiveQuality(pool, session.id, alice, 'standard', settings()), { statusCode: 409 }); // not your session
+  const audits = await pool.query("SELECT COUNT(*)::int n FROM monitoring.audit_log WHERE action IN ('live_start','live_stop') AND target_id = $1", [devB]);
+  await core.stopLiveSession(pool, session.id, bob);
+  const after = await pool.query("SELECT COUNT(*)::int n FROM monitoring.audit_log WHERE action IN ('live_start','live_stop') AND target_id = $1", [devB]);
+  assert.equal(after.rows[0].n, audits.rows[0].n + 1, 'quality change added no audit row; only the stop did');
+  await assert.rejects(core.changeLiveQuality(pool, session.id, bob, 'standard', settings()), { statusCode: 409 }); // ended
+});
+
 test('start -> playing heartbeats -> stop; audited; minutes counted only while playing', async () => {
   const r = await core.startLiveSession(pool, null, devA, alice, opts());
   assert.equal(r.viewer.clientId, r.session.id);
@@ -141,7 +163,9 @@ test('C1: heartbeat carries startLive / stopLive; viewer learns when the agent i
   assert.equal((await core.liveHeartbeat(pool, r.session.id, alice, {}, settings())).agentReady, true);
 
   c = await cmd(r.session.id);
-  assert.deepEqual(c, { heartbeatSeconds: core.LIVE_HEARTBEAT_SECONDS }, 'serving it already: no new start');
+  assert.equal(c.startLive, undefined, 'serving it already: no new start');
+  assert.equal(c.heartbeatSeconds, core.LIVE_HEARTBEAT_SECONDS);
+  assert.equal(c.liveReconfigure.sessionId, r.session.id, 'carries the current quality so a mid-session change can reach the agent');
   assert.equal((await cmd(null)).startLive.sessionId, r.session.id, 'agent lost it: fresh start (self-heals)');
 
   await core.stopLiveSession(pool, r.session.id, alice);

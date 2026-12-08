@@ -28,7 +28,8 @@ the full rollout. Plan for 2 weeks. Pick a mix:
 - **Install command:**
   `msiexec /i PageUpMonitoringAgent-<ver>.msi /qn SERVER=https://monitor.example.com ENROLLMENTKEY=<key>`
   - the same command for every PC: employees are assigned afterwards in the panel.
-- **Uninstall command:** `msiexec /x {ProductCode} /qn`.
+- **Uninstall command:** `msiexec /x {ProductCode} /qn UNINSTALLKEY=<one-time code>`. Without a valid code the
+  uninstall is refused. An admin creates the code per PC in the panel (Devices → Uninstall code; 60 min, one use).
 - **Install behaviour:** System.
 - **Detection rule:** the MSI product code, or the service `PageUpMonitoringAgent` exists.
 
@@ -39,6 +40,13 @@ the full rollout. Plan for 2 weeks. Pick a mix:
 **Then, in the panel → Devices:** every new PC is listed as *unassigned*. An admin assigns it to its employee. Until
 then the PC reports online/offline and activity only, with no screenshots and no live view, and its time counts for
 nobody. Employees are never chosen at install time.
+
+**Uninstall protection (agent 0.3+):**
+- The agent is **not listed in Settings → Apps / Programs and Features**. Removal needs a one-time code: Devices →
+  *Uninstall code*, then `deploy\uninstall-agent.cmd` on the PC (as administrator).
+- If someone stops or removes the service without a Windows shutdown and it doesn't come back within 3 minutes, the
+  panel raises an **"agent stopped"** alert naming the PC and Windows user.
+- A local administrator can still defeat any agent. Keep employees on **standard (non-admin) Windows accounts**.
 
 ## 3. What to check on each pilot PC (day 1)
 
@@ -82,7 +90,7 @@ nobody. Employees are never chosen at install time.
   estimate of about $10–19/month for 60 PCs.
 - **Clock skew:** PCs with a wrong clock skew event times. Keep Windows time sync on.
 - **Helper log on a problem PC:** `%TEMP%\PageUp.Monitoring.Helper.log` (in that user's profile).
-- **Agent log on a problem PC:** Windows **Event Viewer → Application**, source *PageUpMonitoringAgent*.
+- **Agent log on a problem PC:** Windows **Event Viewer → Application**, source *PageUp.Monitoring.Agent* (the agent's own warnings; *PageUpMonitoringAgent* has only Windows' service start/stop messages).
 - **Failed install (MSI 1603):** Event Viewer → Application, source *PageUp Monitoring Setup*, has the real reason
   (event 1001). `deploy\install-agent.cmd` installs with one double-click and retries once.
 

@@ -1,7 +1,7 @@
 import pg from 'pg';
 import { createPool, sslConfig } from './db.js';
 import { createSqsClient, pollQueue } from './queue.js';
-import { sweepOfflineDevices } from './presence.js';
+import { HEARTBEAT_SECONDS, OFFLINE_AFTER_SECONDS, sweepOfflineDevices } from './presence.js';
 import { runRollups, touchOpenSessions } from './rollup.js';
 import { createS3Client, purgeExpiredScreenshots } from './screenshots.js';
 import { sweepLiveSessions } from './live.js';
@@ -101,8 +101,14 @@ function runLoops({ env, log, name }) {
     };
   };
 
-  // Offline sweeper + stale live views.
+  // Offline sweeper + stale live views. Grace period after the worker starts: while the server was down (a deploy,
+  // a restart, a failover) no heartbeat could arrive, so every PC looks silent at first. Give the agents one full
+  // offline window + one heartbeat to report in before marking anyone offline (no false alerts on every deploy).
+  const graceMs = Number(env.SWEEP_GRACE_MS ?? (OFFLINE_AFTER_SECONDS + HEARTBEAT_SECONDS) * 1000);
+  const graceUntil = Date.now() + graceMs;
+  if (graceMs > 0) log.log(`[${name}] offline checks start in ${Math.round(graceMs / 1000)} s (start-up grace)`);
   every(Number(env.SWEEP_INTERVAL_MS || 10000), guarded('sweeper', async () => {
+    if (Date.now() < graceUntil) return;
     for (const a of await sweepOfflineDevices(pool)) log.warn(`[sweeper] ALERT ${a.message}`);
     const closed = await sweepLiveSessions(pool);
     if (closed) log.log(`[sweeper] closed ${closed} stale live session(s)`);

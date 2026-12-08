@@ -3,7 +3,7 @@ export { HttpError } from './errors.js';
 export { checkEnrollmentKey, registerDevice, authenticateDevice, recordHeartbeat, getEmployee } from './devices.js';
 export { parseEventBatch, applyEvents, EVENT_TYPES, MAX_BATCH } from './events.js';
 export { createSqsClient, enqueueEvents, handleQueueMessage, pollQueue } from './queue.js';
-export { sweepOfflineDevices, HEARTBEAT_SECONDS, OFFLINE_AFTER_SECONDS } from './presence.js';
+export { sweepOfflineDevices, HEARTBEAT_SECONDS, OFFLINE_AFTER_SECONDS, STOPPED_ALERT_SECONDS } from './presence.js';
 export { listDevices, listAlerts, listRecentEvents } from './queries.js';
 export {
   agentSettings, screenshotSettings, createS3Client, screenshotKey, presignScreenshotUpload, recordScreenshot,
@@ -23,8 +23,10 @@ export {
 export { formatCell, fmtDuration, describeFilters } from './format.js';
 export { createKvsClient, connectionConfig, ensureChannel, awsClockOffsetMs } from './kvs.js';
 export {
-  liveSettings, deviceChannelArn, masterConfig, liveUsageToday, startLiveSession, liveHeartbeat, stopLiveSession,
+  liveSettings, deviceChannelArn, masterConfig, liveUsageToday, startLiveSession, liveHeartbeat, stopLiveSession, changeLiveQuality,
   sweepLiveSessions, listLiveSessions, activeLiveSession, liveCommandForAgent, markAgentReady, LIVE_HEARTBEAT_SECONDS, LIVE_QUALITIES, encoderSettings,
 } from './live.js';
 export { assertEnv, checkEnv } from './config.js';
 export { startWorker } from './worker.js';
+export { createUninstallCode, verifyUninstallCode, UNINSTALL_CODE_MINUTES, UNINSTALL_CODE_MAX_FAILS } from './uninstall.js';
+export { updateDeviceDetails, archiveDevice, requestScreenshot, takeCaptureRequest, deviceSessions, deviceEvents, recentStateChanges, MAX_TAGS } from './panel.js';

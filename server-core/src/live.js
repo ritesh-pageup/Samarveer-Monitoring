@@ -68,7 +68,11 @@ export async function liveCommandForAgent(pool, kvs, deviceId, agentSessionId, {
     [deviceId]
   );
   if (active) {
-    if (agentSessionId === active.id) return { heartbeatSeconds: LIVE_HEARTBEAT_SECONDS };
+    if (agentSessionId === active.id) {
+      // Carry the current quality so a mid-session change (changeLiveQuality) reaches the agent; it re-encodes
+      // at the new fps/bitrate only when these differ from what it already applied (no reconnect).
+      return { heartbeatSeconds: LIVE_HEARTBEAT_SECONDS, liveReconfigure: { sessionId: active.id, ...encoderSettings(active.quality, settings) } };
+    }
     const cfg = getMasterConfig
       ? { ...(await getMasterConfig(deviceId)), ...encoderSettings(active.quality, settings) }
       : await masterConfig(pool, kvs, deviceId, settings, active.quality);
@@ -215,6 +219,22 @@ export async function liveHeartbeat(pool, sessionId, actor, { playing = false } 
   });
 }
 
+/**
+ * Change the quality (10 FPS standard / 15 FPS hq) of an in-progress live session. The agent re-encodes at the
+ * new rate on its next live heartbeat, without reconnecting. Only the admin who owns the active session may.
+ */
+export async function changeLiveQuality(pool, sessionId, actor, quality, settings = liveSettings()) {
+  sessionId = checkId(sessionId);
+  if (!LIVE_QUALITIES.includes(quality)) throw badRequest('quality must be standard or hq');
+  const { rows: [s] } = await pool.query(
+    `UPDATE monitoring.live_sessions SET quality = $3
+       WHERE id = $1 AND admin_username = $2 AND status IN ('requested', 'live') RETURNING device_id`,
+    [sessionId, actor.username, quality]
+  );
+  if (!s) throw new HttpError(409, 'This live session is not active (or not yours)');
+  return { quality, ...encoderSettings(quality, settings) };
+}
+
 export async function stopLiveSession(pool, sessionId, actor, reason = 'admin_stop') {
   sessionId = checkId(sessionId);
   const s = await finish(pool, sessionId, 'ended', reason);
@@ -239,15 +259,16 @@ export async function sweepLiveSessions(pool) {
   return rows.length;
 }
 
-export async function listLiveSessions(pool, { limit = 200 } = {}) {
+export async function listLiveSessions(pool, { limit = 200, deviceId = null } = {}) {
   const { rows } = await pool.query(
     `SELECT ls.*, d.machine_name, e.name AS employee_name, e.employee_no, a.name AS admin_name
        FROM monitoring.live_sessions ls
        JOIN monitoring.devices d ON d.id = ls.device_id
        LEFT JOIN public.employees e ON e.id = ls.employee_id
        LEFT JOIN public.employees a ON a.id = ls.admin_employee_id
+      WHERE ($2::uuid IS NULL OR ls.device_id = $2)
       ORDER BY ls.requested_at DESC LIMIT $1`,
-    [Math.min(limit, 1000)]
+    [Math.min(limit, 1000), deviceId]
   );
   return rows;
 }

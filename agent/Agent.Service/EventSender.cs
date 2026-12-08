@@ -3,11 +3,11 @@ using PageUp.Monitoring.Shared;
 namespace PageUp.Monitoring.Agent;
 
 /// <summary>Drains the outbox to POST /api/agent/events in batches of up to 100, with backoff on failure.</summary>
-public sealed class EventSender(Outbox outbox, DeviceRegistrar registrar, ILogger<EventSender> log) : BackgroundService
+public sealed class EventSender(Outbox outbox, DeviceRegistrar registrar, NetworkWatcher network, ILogger<EventSender> log) : BackgroundService
 {
     private const int BatchSize = 100;
     private static readonly TimeSpan IdlePoll = TimeSpan.FromSeconds(10);
-    private static readonly TimeSpan MaxBackoff = TimeSpan.FromMinutes(5);
+    private static readonly TimeSpan MaxBackoff = TimeSpan.FromMinutes(2);
 
     private MonitoringApiClient? _client;
     private MonitoringApiClient Client => _client ??= registrar.CreateClient();
@@ -30,9 +30,10 @@ public sealed class EventSender(Outbox outbox, DeviceRegistrar registrar, ILogge
             }
             catch (Exception ex)
             {
-                log.LogWarning("Sending events failed ({Pending} pending), retrying in {Delay}s: {Error}",
-                    outbox.Count(), (int)backoff.TotalSeconds, ex.Message);
-                try { await Task.Delay(backoff, stoppingToken); } catch (OperationCanceledException) { break; }
+                network.OnFailure(ex);
+                log.LogWarning("Sending events failed ({Pending} pending), retrying in {Delay}s or when the network is back: {Error}",
+                    outbox.Count(), (int)backoff.TotalSeconds, NetworkWatcher.Describe(ex));
+                if (!await network.WaitAsync(backoff, stoppingToken)) break;
                 backoff = TimeSpan.FromTicks(Math.Min(backoff.Ticks * 2, MaxBackoff.Ticks));
             }
         }

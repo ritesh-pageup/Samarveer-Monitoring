@@ -68,6 +68,9 @@ public sealed class LivePublisher(Action<string> log)
         StreamingChanged?.Invoke(false);
     }
 
+    /// <summary>Change the live encoder's FPS / bitrate mid-session (quality switch), without reconnecting.</summary>
+    public void Reconfigure(int fps, int targetKbps) => _session?.Reconfigure(fps, targetKbps);
+
     private async Task StartSessionAsync(KvsSignaling signaling, LiveMasterConfig config, string viewerId, JsonNode offer, CancellationToken ct)
     {
         StopSession("new viewer");
@@ -82,7 +85,12 @@ public sealed class LivePublisher(Action<string> log)
     private sealed class PeerSession : IDisposable
     {
         private readonly RTCPeerConnection _pc;
-        private readonly Vp8Encoder _encoder;
+        private Vp8Encoder _encoder; // swapped on a mid-session quality change (under _encoderLock)
+        private volatile int _currentFps;
+        private volatile int _currentKbps;
+        private volatile int _pendingFps;
+        private volatile int _pendingKbps;
+        private volatile bool _reconfigure;
         // libvpx is not thread-safe and must never be freed while a frame is being encoded: Stop/peer-close
         // arrive on other threads while the frame loop is mid-encode (that crashed the helper in vpxmd.dll).
         // Encoding and disposal therefore share this lock, and the loop checks _encoderDisposed inside it.
@@ -119,7 +127,9 @@ public sealed class LivePublisher(Action<string> log)
                 if (url.StartsWith("turns:", StringComparison.OrdinalIgnoreCase) && url.Contains("transport=udp")) continue;
                 rtcConfig.iceServers.Add(new RTCIceServer { urls = url, username = s.Username, credential = s.Credential });
             }
-            _encoder = new Vp8Encoder(config.TargetKbps, config.Fps);
+            _currentFps = Math.Clamp(config.Fps, 1, 30);
+            _currentKbps = config.TargetKbps;
+            _encoder = new Vp8Encoder(_currentKbps, _currentFps);
             _pc = new RTCPeerConnection(rtcConfig);
             _pc.addTrack(new MediaStreamTrack(Vp8Encoder.SdpFormat, MediaStreamStatusEnum.SendOnly));
             // Plan change C3: a keyframe when the viewer asks for one (RTCP PLI/FIR, e.g. after packet loss or
@@ -193,9 +203,21 @@ public sealed class LivePublisher(Action<string> log)
             });
         }
 
+        /// <summary>Queue a mid-session change of the encoder's FPS / bitrate; the frame loop applies it on its next tick.</summary>
+        public void Reconfigure(int fps, int targetKbps)
+        {
+            fps = Math.Clamp(fps, 1, 30);
+            targetKbps = Math.Clamp(targetKbps, 100, 8000);
+            if (fps == _currentFps && targetKbps == _currentKbps) return;
+            _pendingFps = fps;
+            _pendingKbps = targetKbps;
+            _reconfigure = true;
+            _log($"live: quality change requested -> {fps} FPS, {targetKbps} kbps");
+        }
+
         private async Task FrameLoopAsync(CancellationToken ct)
         {
-            var fps = Math.Clamp(_config.Fps, 1, 30);
+            var fps = _currentFps;
             var interval = TimeSpan.FromMilliseconds(1000.0 / fps);
             var rtpUnits = (uint)(90000 / fps); // VP8 RTP clock is 90 kHz
             using var timer = new PeriodicTimer(interval);
@@ -211,6 +233,20 @@ public sealed class LivePublisher(Action<string> log)
                     lock (_encoderLock)
                     {
                         if (_encoderDisposed || ct.IsCancellationRequested) return;
+                        if (_reconfigure)
+                        {
+                            _reconfigure = false;
+                            _currentFps = _pendingFps;
+                            _currentKbps = _pendingKbps;
+                            _encoder.Dispose();
+                            _encoder = new Vp8Encoder(_currentKbps, _currentFps);
+                            fps = _currentFps;
+                            interval = TimeSpan.FromMilliseconds(1000.0 / fps);
+                            rtpUnits = (uint)(90000 / fps);
+                            timer.Period = interval; // PeriodicTimer.Period is settable (.NET 8+)
+                            lastKey = DateTime.MinValue; // a fresh encoder starts with a keyframe
+                            _log($"live: now {fps} FPS, {_currentKbps} kbps");
+                        }
                         var sinceKey = DateTime.UtcNow - lastKey;
                         var requested = Volatile.Read(ref _keyframeRequested) == 1 && sinceKey >= MinKeyframeGap;
                         if (requested || sinceKey >= KeyframeInterval)

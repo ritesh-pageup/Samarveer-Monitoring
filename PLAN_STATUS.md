@@ -207,6 +207,110 @@ installed from the signed MSI, including the lock/unlock test (passed).
   - **Tests:** 49/49, including new tests for an unassigned PC (status only, assign, re-install keeps it, no
     live view).
   - **Order:** deploy the server before installing agent 0.2.0 (the old server requires an employee).
+- **Uninstall protection, agent 0.3.0 + migration 008 (Dec 7, user decision; researched first):**
+  - **Hidden entry:** ARPSYSTEMCOMPONENT (not in Settings/Programs), plus ARPNOREMOVE/MODIFY/REPAIR.
+  - **One-time uninstall code:**
+    - an admin creates it per PC in Devices; valid 60 min, single use, stored as a hash;
+    - 5 wrong tries cancel it; creating and using codes are audited.
+    - The MSI's `VerifyUninstall` step (before StopServices, not on upgrades) has the server check the code
+      against the PC's machine GUID; a wrong or missing code fails and rolls back.
+    - `Setup.exe --uninstall` also needs the code. `deploy/uninstall-agent.cmd` finds the product by upgrade
+      code and asks for the code.
+  - **Tamper alert:**
+    - the agent sends `service_stopping` (not `stopping`) when the service stops without a Windows shutdown;
+    - if it isn't back within 3 min, the panel raises "agent stopped" with the PC and Windows user;
+    - an authorized uninstall marks the PC "uninstalled" instead.
+  - **Limit (documented):** a local admin can still defeat it; standard user accounts are the real control.
+  - **Tests:** 52/52, including codes (single use, other PC, 5 fails, expiry, replacement) and the alert
+    (tamper / shutdown / upgrade / authorized).
+  - **Live Dec 7:**
+    - migration 008 applied to `samarveer_auto_parts_dev`;
+    - server image `20261207-140222` (build cu3) deployed; the verify endpoint answers 403.
+  - **PAGEUPPC upgraded to 0.3.0 (elevated test):**
+    - hidden (SystemComponent=1, NoRemove=1, not listed);
+    - `msiexec /x` without a code and with a wrong code, and `Setup --uninstall` without a code, are all refused
+      with the service still running (events 1001).
+- **Start-up grace for the offline sweeper (Dec 7):**
+  - Each server deploy/restart used to raise a false "stopped reporting" alert for every PC: heartbeats can't
+    arrive while the app restarts.
+  - The worker now waits `OFFLINE_AFTER_SECONDS + HEARTBEAT_SECONDS` (60 s; `SWEEP_GRACE_MS`) after it starts
+    before marking PCs offline or closing live sessions.
+  - Tested on the local test DB (silent PC stays online during the grace, offline right after).
+  - Deployed as image `20261207-142330` (build cu4).
+- **End-to-end uninstall verified Dec 7 on PAGEUPPC:**
+  - code created by hrms_admin → `uninstall-agent.cmd` → `device_uninstall_authorized` → agent removed, no tamper
+    alert;
+  - `install-agent.cmd` reinstalled it as the same device with its assignment kept.
+- **UI redesign implemented (Dec 7) from the Stitch design (`UI-example/`), spec in `docs/UI_REDESIGN.md`:**
+  - **Styling and assets:**
+    - Tailwind CSS v4 with the design tokens, Lucide icons;
+    - Inter and JetBrains Mono self-hosted via next/font (the CSP allows no external fonts);
+    - no remote images (the mock's logo and sample screenshots came from googleusercontent).
+  - **Navigation:**
+    - Dashboard · Devices · Reports, with LIVE indicator, alerts bell (acknowledge) and user menu (Audit log (all),
+      Sign out);
+    - old `/activity`, `/screenshots`, `/live`, `/live/[id]` redirect.
+  - **Pages, all on real data:**
+    - Dashboard: KPIs link to filtered Devices; live status, alerts, live minutes, departments.
+    - Devices: tiles with the latest screenshot (24 h retention), filters (search, status, OS, department, branch,
+      tag), sort, pagination, actions menu.
+    - Device detail:
+      - header with actions and alert banner;
+      - Activity tab: day picker, totals from intervals, 24 h timeline, sessions, paged events;
+      - Screenshots tab: 24h/6h/1h, hourly groups, lightbox, Load older;
+      - Live History tab: start-blocking reasons, usage, sessions, recent state changes;
+      - Audit tab.
+    - Live view: full screen, real WebRTC, auto-start.
+    - Reports (real engine, Excel/PDF), global Audit, Sign in.
+  - **Backend:**
+    - migration 009: `devices.location`, `tags`, `archived_at`, `capture_requested_at`;
+    - edit details, Archive (hidden, token revoked, re-register refused, history kept), Request screenshot
+      (heartbeat `captureNow`, assigned + online only, rate-limited), all audited;
+    - per-device queries.
+  - **Agent 0.4.0:** captures at once on `captureNow` (ScreenshotTrigger).
+  - **Tests:** 56/56. Local Playwright (Edge) check: every page HTTP 200, no page errors; edit/save, uninstall code
+    and the actions menu work.
+  - **Fixed while testing:**
+    - Tailwind v4 `max-w-md/lg` resolved to the spacing tokens (12/20 px), which made dialogs a strip;
+    - menus closed on their own click (Next hydrates the whole document);
+    - an image that failed before hydration showed its alt text (SafeImg);
+    - Grammarly hydration warning on body;
+    - counts and latest screenshot limited to 24 h.
+  - **Deployed Dec 7:** migration 009 on `samarveer_auto_parts_dev`; panel image `20261207-175559` (build cu5).
+    The new sign-in page, self-hosted fonts and agent endpoints were verified live. Agent rollout: 0.4.1.
+- **Agent 0.4.1 (Dec 7): recovery after sleep / hibernate / network changes**, after pilot PC RAAJ stayed offline
+  for ~2 h.
+  - **What happened:** Fast Startup "shut down" = sign-out + hibernate. After resume, every request failed with a
+    DNS error (WSANO_DATA, "no data of the requested type"), heartbeat failures 281x, and kept failing for ~8 min
+    after the PC was in use. It recovered by itself once lookups worked again.
+  - **NetworkWatcher.cs:** on resume (service power event), network available / address change, and DNS failure,
+    it flushes the DNS resolver cache (DnsFlushResolverCache, as `ipconfig /flushdns`) and wakes heartbeat, events
+    and screenshot upload to retry at once.
+  - **Connections:** HttpClient connections are recycled every 2 min / after 30 s idle, with a 10 s connect
+    timeout. The heartbeat uses fresh connections after 3 failures.
+  - **Backoff:** events and screenshots back off at most 2 min (was 5).
+  - **Logging:** clear "no network or DNS" messages; Information-level agent messages go to Event Viewer
+    (source *PageUp.Monitoring.Agent*; PILOT.md had the wrong source name).
+  - **Verified on Windows (.NET 10):** DNS failure classified, a refused connection is not, the flush call works,
+    and a kick ends a 30 s wait in 0.3 s.
+  - **Compatible with the server currently deployed;** Request screenshot (0.4.0) still needs the panel deploy.
+- **Live History tab removed from the device detail UI (Dec 8, user request):** the per-device live-session
+  history page is gone from the admin screens. The `live_sessions` records and the `live_start`/`live_stop` audit
+  entries are kept in the DB and still shown in the Audit tab / global Audit log (the accountability trail stays).
+  Live view is still startable from the device header. Build passes; verified the tab is gone and audit still logs
+  live view. **Not deployed yet.**
+- **Live-view FPS control (Dec 8):**
+  - **Option A — pick FPS before starting:** the live viewer opens on the idle screen with a 10 FPS (Standard) /
+    15 FPS (High quality) picker, then Start. Panel-only; works with any agent (quality is set at startLive).
+  - **Option B — switch 10⇄15 while watching:** a quality select in the live top bar. It calls
+    `POST /api/live/:id/quality` (`changeLiveQuality`); the server carries the session's current encoder settings in
+    each live heartbeat (`liveReconfigure`), and the agent re-encodes at the new FPS/bitrate within ~5 s **without
+    reconnecting** (swaps its VP8 encoder under the frame lock; `CmdLiveReconfig`). No new session, no audit row.
+  - **Agent 0.4.4** carries Option B. Older agents ignore `liveReconfigure` gracefully (Option A still works).
+  - Tests: 57/57 (new test covers the mid-session change + that it adds no audit row). Builds pass.
+  - **Not deployed yet:** panel deploy for A+B; install 0.4.4 on the PCs for B.
+- **Declined (Dec 8):** removing the employee's on-screen live-view indicator (covert surveillance) and deleting the
+  live-view log itself. The cursor-in-live-view fix shipped in agent 0.4.3.
 - **Not done yet (needs the user):**
   - the host for admin-web and the consumer;
   - HTTPS / domain.

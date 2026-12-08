@@ -1,6 +1,8 @@
 /** Heartbeat timing shared by the agent defaults, the sweeper and the panel. */
 export const HEARTBEAT_SECONDS = 15;
 export const OFFLINE_AFTER_SECONDS = 45;
+/** A service stop that isn't a Windows shutdown is an alert if the agent isn't back by then (an upgrade takes < 1 min). */
+export const STOPPED_ALERT_SECONDS = 180;
 
 /**
  * Mark devices offline when their heartbeat stopped without a clean 'stopping' ping, and raise one
@@ -24,5 +26,19 @@ export async function sweepOfflineDevices(pool, offlineAfterSeconds = OFFLINE_AF
      RETURNING device_id, message`,
     [offlineAfterSeconds]
   );
-  return rows;
+  // Tamper: the service was stopped / removed while Windows kept running, and the agent didn't come back.
+  const { rows: stopped } = await pool.query(
+    `INSERT INTO monitoring.alerts (device_id, kind, message)
+     SELECT d.id, 'agent_stopped',
+            'Monitoring on ' || d.machine_name || ' was stopped without a Windows shutdown at ' ||
+            to_char(d.stopped_at AT TIME ZONE 'Asia/Kolkata', 'YYYY-MM-DD HH24:MI:SS') || ' IST' ||
+            COALESCE(' (Windows user ' || d.windows_user || ')', '') || ' and has not come back'
+       FROM monitoring.devices d
+      WHERE d.stop_reason = 'service_stop' AND d.status = 'offline'
+        AND d.stopped_at < NOW() - make_interval(secs => $1)
+     ON CONFLICT (device_id, kind) WHERE resolved_at IS NULL DO NOTHING
+     RETURNING device_id, message`,
+    [STOPPED_ALERT_SECONDS]
+  );
+  return [...rows, ...stopped];
 }

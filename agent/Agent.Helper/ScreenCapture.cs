@@ -25,6 +25,7 @@ public static partial class ScreenCapture
         using (var g = Graphics.FromImage(full))
         {
             g.CopyFromScreen(x, y, 0, 0, new Size(w, h), CopyPixelOperation.SourceCopy);
+            DrawCursor(g, x, y); // GDI's screen copy omits the mouse cursor; composite it in
         }
 
         // ~maxWidth per monitor: one 1920 screen -> 1280 wide; two side by side -> 2560 wide.
@@ -56,7 +57,7 @@ public static partial class ScreenCapture
         int tw = Math.Max(2, (int)(w * scale) & ~1), th = Math.Max(2, (int)(h * scale) & ~1);
 
         using var full = new Bitmap(w, h, PixelFormat.Format32bppArgb);
-        using (var g = Graphics.FromImage(full)) g.CopyFromScreen(x, y, 0, 0, new Size(w, h), CopyPixelOperation.SourceCopy);
+        using (var g = Graphics.FromImage(full)) { g.CopyFromScreen(x, y, 0, 0, new Size(w, h), CopyPixelOperation.SourceCopy); DrawCursor(g, x, y); }
         using var scaled = new Bitmap(tw, th, PixelFormat.Format32bppArgb);
         using (var g = Graphics.FromImage(scaled))
         {
@@ -74,6 +75,38 @@ public static partial class ScreenCapture
         finally
         {
             scaled.UnlockBits(data);
+        }
+    }
+
+    /// <summary>
+    /// Draw the current mouse cursor onto the captured frame. GDI's CopyFromScreen (BitBlt) never includes the
+    /// cursor, so without this the pointer is missing from screenshots and live view. <paramref name="originX"/>/
+    /// <paramref name="originY"/> are the virtual-screen origin, so the cursor (reported in screen coordinates)
+    /// lands at the right spot on the bitmap, which starts at that origin.
+    /// </summary>
+    private static void DrawCursor(Graphics g, int originX, int originY)
+    {
+        var ci = new CURSORINFO { cbSize = (uint)Marshal.SizeOf<CURSORINFO>() };
+        if (!GetCursorInfo(ref ci) || (ci.flags & CursorShowing) == 0 || ci.hCursor == IntPtr.Zero) return;
+
+        int hotspotX = 0, hotspotY = 0;
+        if (GetIconInfo(ci.hCursor, out var ii))
+        {
+            hotspotX = (int)ii.xHotspot;
+            hotspotY = (int)ii.yHotspot;
+            // GetIconInfo creates two bitmaps the caller owns: free them or GDI handles leak every frame.
+            if (ii.hbmMask != IntPtr.Zero) DeleteObject(ii.hbmMask);
+            if (ii.hbmColor != IntPtr.Zero) DeleteObject(ii.hbmColor);
+        }
+        try
+        {
+            // FromHandle does not take ownership; Dispose here does not destroy the live shared cursor.
+            using var icon = Icon.FromHandle(ci.hCursor);
+            g.DrawIcon(icon, ci.ptScreenPos.X - originX - hotspotX, ci.ptScreenPos.Y - originY - hotspotY);
+        }
+        catch (Exception)
+        {
+            // The cursor can change/vanish between the query and the draw: just skip it on this frame.
         }
     }
 
@@ -132,4 +165,27 @@ public static partial class ScreenCapture
     [LibraryImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static partial bool CloseDesktop(IntPtr desk);
+
+    private const uint CursorShowing = 0x00000001;
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct POINT { public int X; public int Y; }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct CURSORINFO { public uint cbSize; public uint flags; public IntPtr hCursor; public POINT ptScreenPos; }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct ICONINFO { public int fIcon; public uint xHotspot; public uint yHotspot; public IntPtr hbmMask; public IntPtr hbmColor; }
+
+    [LibraryImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool GetCursorInfo(ref CURSORINFO pci);
+
+    [LibraryImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool GetIconInfo(IntPtr hIcon, out ICONINFO piconinfo);
+
+    [LibraryImport("gdi32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool DeleteObject(IntPtr ho);
 }

@@ -2,11 +2,12 @@ namespace PageUp.Monitoring.Agent;
 
 /// <summary>
 /// Every ScreenshotIntervalSeconds (server setting, default 2 min, floor 1 min) asks the helper for a
-/// screenshot and spools it. Nothing is captured while locked, at a UAC/secure desktop, or logged out.
+/// screenshot and spools it, and at once when an admin requests one (ScreenshotTrigger). Nothing is captured
+/// while locked, at a UAC/secure desktop, logged out, or while screenshots are off for this PC.
 /// </summary>
 public sealed class ScreenshotWorker(
     HelperHost helper, ScreenshotSpool spool, SessionTracker session, AgentSettingsStore settings,
-    ILogger<ScreenshotWorker> log) : BackgroundService
+    ScreenshotTrigger trigger, ILogger<ScreenshotWorker> log) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -40,7 +41,8 @@ public sealed class ScreenshotWorker(
                 catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { break; }
                 catch (Exception ex) { log.LogError(ex, "Screenshot failed"); }
             }
-            await Delay(TimeSpan.FromSeconds(Math.Max(60, s.ScreenshotIntervalSeconds)), stoppingToken);
+            if (await trigger.WaitAsync(TimeSpan.FromSeconds(Math.Max(60, s.ScreenshotIntervalSeconds)), stoppingToken))
+                log.LogInformation("Screenshot requested from the panel");
         }
     }
 

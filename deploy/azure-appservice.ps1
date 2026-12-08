@@ -111,14 +111,28 @@ if ($SkipBuild) {
   Step "Building $image in Azure (az acr build, a few minutes)"
   Push-Location $root
   try {
-    $prev = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
-    # The build log contains non-ASCII characters (Next.js prints a triangle); without UTF-8 the Azure CLI crashes
-    # with "'charmap' codec can't encode character" on Windows PowerShell 5.1 while the build goes on in Azure.
-    $env:PYTHONIOENCODING = 'utf-8'; $env:PYTHONUTF8 = '1'
-    try { [Console]::OutputEncoding = [Text.Encoding]::UTF8 } catch { }
-    & az acr build --registry $Registry --image "${ImageName}:$ImageTag" --image "${ImageName}:latest" --file admin-web/Dockerfile --platform linux/amd64 . 2>&1 | ForEach-Object { "$_" }
-    $code = $LASTEXITCODE; $ErrorActionPreference = $prev
-    if ($code -ne 0) { throw 'az acr build failed (see the log above)' }
+    # --no-logs, then wait for the run: streaming the log through PowerShell crashes the Azure CLI on Windows
+    # ("'charmap' codec can't encode character", Next.js prints a triangle) while the build goes on in Azure.
+    $queued = Invoke-Az @('acr', 'build', '--registry', $Registry, '--image', "${ImageName}:$ImageTag", '--image', "${ImageName}:latest",
+      '--file', 'admin-web/Dockerfile', '--platform', 'linux/amd64', '--no-logs', '--query', 'runId', '-o', 'tsv', '.')
+    $runId = ($queued -split "`r?`n" | Where-Object { $_ -match '^[a-z0-9]+$' } | Select-Object -Last 1)
+    if (-not $runId) { throw "Could not start the build: $queued" }
+    Write-Host "  build run $runId queued; waiting (usually 2-4 min) ..."
+    $status = ''
+    for ($i = 0; $i -lt 120; $i++) {
+      Start-Sleep 10
+      $status = Invoke-Az @('acr', 'task', 'show-run', '-r', $Registry, '--run-id', $runId, '--query', 'status', '-o', 'tsv') -AllowFail
+      if ($status -notin 'Queued', 'Started', 'Running') { break }
+      if ($i % 3 -eq 2) { Write-Host "  ... $status ($([int](($i + 1) * 10)) s)" }
+    }
+    if ($status -ne 'Succeeded') {
+      Write-Host "  Build $runId ended with status '$status'. Its log:" -ForegroundColor Yellow
+      $prev = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+      & az acr task logs -r $Registry --run-id $runId   # straight to the console (no pipe), so no encoding crash
+      $ErrorActionPreference = $prev
+      throw "Build $runId failed ($status): the app was not changed."
+    }
+    Write-Host "  build $runId succeeded" -ForegroundColor Green
   } finally { Pop-Location }
 }
 

@@ -15,6 +15,9 @@ if (WindowsServiceHelpers.IsWindowsService())
     builder.Services.AddSingleton<IHostLifetime, MonitorServiceLifetime>();
 }
 builder.Services.Configure<HostOptions>(o => o.ShutdownTimeout = TimeSpan.FromSeconds(15));
+// Event Viewer (Application, source "PageUp.Monitoring.Agent"): the agent's own Information messages too
+// (connection lost / restored, settings, live sessions), not only warnings - needed to diagnose pilot PCs.
+builder.Logging.AddFilter<Microsoft.Extensions.Logging.EventLog.EventLogLoggerProvider>("PageUp.Monitoring", LogLevel.Information);
 
 var dataDir = builder.Configuration["DataDir"] ?? AgentPaths.DataDir; // --DataDir=... for console testing
 builder.Services.AddSingleton(new AgentFiles(dataDir));
@@ -23,6 +26,8 @@ builder.Services.AddSingleton<Outbox>();
 builder.Services.AddSingleton<SessionTracker>();
 builder.Services.AddSingleton<AgentSettingsStore>();
 builder.Services.AddSingleton<ScreenshotSpool>();
+builder.Services.AddSingleton<ScreenshotTrigger>();
+builder.Services.AddSingleton<NetworkWatcher>();
 builder.Services.AddSingleton<HelperHost>();
 builder.Services.AddSingleton<LiveCoordinator>();
 

@@ -12,6 +12,7 @@ namespace PageUp.Monitoring.Agent;
 public sealed class MonitorServiceLifetime : WindowsServiceLifetime
 {
     private readonly SessionTracker _tracker;
+    private readonly NetworkWatcher _network;
 
     public MonitorServiceLifetime(
         IHostEnvironment environment,
@@ -19,10 +20,12 @@ public sealed class MonitorServiceLifetime : WindowsServiceLifetime
         ILoggerFactory loggerFactory,
         IOptions<HostOptions> optionsAccessor,
         IOptions<WindowsServiceLifetimeOptions> windowsServiceOptionsAccessor,
-        SessionTracker tracker)
+        SessionTracker tracker,
+        NetworkWatcher network)
         : base(environment, applicationLifetime, loggerFactory, optionsAccessor, windowsServiceOptionsAccessor)
     {
         _tracker = tracker;
+        _network = network;
         CanShutdown = true;
         CanHandleSessionChangeEvent = true;
         CanHandlePowerEvent = true;
@@ -61,6 +64,7 @@ public sealed class MonitorServiceLifetime : WindowsServiceLifetime
             case PowerBroadcastStatus.ResumeSuspend:
             case PowerBroadcastStatus.ResumeAutomatic:
                 _tracker.RecordResumeOnce();
+                _network.OnResume(); // clear stale DNS and retry the server at once
                 break;
         }
         return base.OnPowerEvent(status);
