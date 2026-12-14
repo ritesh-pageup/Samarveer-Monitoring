@@ -51,6 +51,23 @@ test('request screenshot: only assigned + online, once per request, rate-limited
   assert.equal(await audits(deviceId, 'screenshot_request'), 1);
 });
 
+test('Fast Startup shut down: a sleep right after sign-out is power_off, and so is its resume', async () => {
+  const { deviceId } = await core.registerDevice(pool, { machineGuid: 'p-fs', machineName: 'PC-FS', employeeId: empA });
+  const s = crypto.randomUUID();
+  const base = Date.now() - 20 * 60000;
+  const at = (sec) => new Date(base + sec * 1000).toISOString();
+  const ev = (type, sec) => ({ eventId: crypto.randomUUID(), type, sessionId: s, at: at(sec), data: {} });
+  await core.applyEvents(pool, deviceId, core.parseEventBatch({ events: [
+    ev('session_start', 0),
+    ev('sleep', 60), ev('resume', 120),                    // ordinary sleep while signed in
+    ev('logoff', 180), ev('sleep', 181), ev('resume', 300), // Start > Shut down with Fast Startup
+    ev('logon', 310), ev('logoff', 400), ev('sleep', 400 + core.SHUTDOWN_AFTER_LOGOFF_SECONDS + 5), // too late: a sleep
+  ] }));
+  const { rows } = await core.deviceEvents(pool, deviceId, core.istDay(new Date(base)), { limit: 50 });
+  const got = rows.filter((r) => r.type === 'sleep' || r.type === 'resume').reverse().map((r) => `${r.type}:${r.power_off}`);
+  assert.deepEqual(got, ['sleep:false', 'resume:false', 'sleep:true', 'resume:true', 'sleep:false']);
+});
+
 test('per-device queries: sessions, events, state changes, live sessions and audit filtered to the device', async () => {
   const { deviceId } = await core.registerDevice(pool, { machineGuid: 'p-q', machineName: 'PC-Q', employeeId: empA });
   await pool.query(`UPDATE monitoring.device_assignments SET valid_from = valid_from - INTERVAL '1 day' WHERE device_id = $1`, [deviceId]);

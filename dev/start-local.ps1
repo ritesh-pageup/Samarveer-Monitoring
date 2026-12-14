@@ -183,6 +183,6 @@ Write-Host ''
 Write-Host "Next: start the Samarveer backend ($SamarveerUrl) if it isn't running, then put an agent on this PC:"
 Write-Host '  quick, no admin:   powershell -ExecutionPolicy Bypass -File dev\run-agent.ps1'
 Write-Host '  real service (Administrator PowerShell):'
-Write-Host "    dist\agent\PageUp.Monitoring.Setup.exe --server http://localhost:3100 --samarveer $SamarveerUrl --enrollment-key $key"
+Write-Host "    dist\agent\Samarveer.Monitoring.Setup.exe --server http://localhost:3100 --samarveer $SamarveerUrl --enrollment-key $key"
 Write-Host ''
 Write-Host 'Stop:  powershell -ExecutionPolicy Bypass -File dev\stop-local.ps1 [-Docker]'

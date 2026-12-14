@@ -5,7 +5,7 @@ import { fmtDate, fmtTime, initials, relTime, since } from '@/lib/format';
 
 // Database rows -> what the redesigned UI shows (the Stitch design's "Device" shape, with real data).
 
-const STATE = { active: 'Working', idle: 'Idle', locked: 'Locked', logged_out: 'Logged out', sleep: 'Asleep', online: 'Online' };
+const STATE = { active: 'Working', idle: 'Idle', locked: 'Locked', logged_out: 'Logged out', sleep: 'Asleep', shutdown: 'Shut down', online: 'Online' };
 
 /** Status shown on a PC: Disabled > Offline > Unassigned > its current activity state. */
 export function deviceStatus(d, live) {

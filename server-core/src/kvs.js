@@ -33,7 +33,7 @@ export async function ensureChannel(kvs, channelName) {
     ChannelName: channelName,
     ChannelType: 'SINGLE_MASTER',
     SingleMasterConfiguration: { MessageTtlSeconds: 60 },
-    Tags: [{ Key: 'app', Value: 'pageup-monitoring' }],
+    Tags: [{ Key: 'app', Value: 'samarveer-monitoring' }],
   }));
   return r.ChannelARN;
 }

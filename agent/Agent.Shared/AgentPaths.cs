@@ -1,18 +1,18 @@
-namespace PageUp.Monitoring.Shared;
+namespace Samarveer.Monitoring.Shared;
 
 public static class AgentPaths
 {
-    public const string ServiceName = "PageUpMonitoringAgent";
-    public const string ServiceDisplayName = "PageUp Monitoring Agent";
-    public const string ServiceExe = "PageUp.Monitoring.Agent.exe";
+    public const string ServiceName = "SamarveerMonitoringAgent";
+    public const string ServiceDisplayName = "Samarveer Monitoring Agent";
+    public const string ServiceExe = "Samarveer.Monitoring.Agent.exe";
 
-    /// <summary>C:\ProgramData\PageUp\Monitoring — config, outbox and state. ACL: SYSTEM + Administrators only.</summary>
+    /// <summary>C:\ProgramData\Samarveer\Monitoring — config, outbox and state. ACL: SYSTEM + Administrators only.</summary>
     public static string DataDir => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "PageUp", "Monitoring");
+        Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "Samarveer", "Monitoring");
 
-    /// <summary>C:\Program Files\PageUp\Monitoring — binaries.</summary>
+    /// <summary>C:\Program Files\Samarveer\Monitoring — binaries.</summary>
     public static string InstallDir => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "PageUp", "Monitoring");
+        Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Samarveer", "Monitoring");
 
     public static string ConfigFile => Path.Combine(DataDir, "agent.json");
     public static string OutboxFile => Path.Combine(DataDir, "outbox.db");

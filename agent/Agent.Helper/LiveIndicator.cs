@@ -2,7 +2,7 @@ using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Windows.Forms;
 
-namespace PageUp.Monitoring.Helper;
+namespace Samarveer.Monitoring.Helper;
 
 /// <summary>
 /// What the employee sees (plan: disclosure + "tray indicator" + "visible indicator while live view is active"):
@@ -13,8 +13,8 @@ namespace PageUp.Monitoring.Helper;
 /// </summary>
 public sealed class LiveIndicator
 {
-    private const string MonitoredTip = "PageUp Monitoring is active on this PC";
-    private const string LiveTip = "PageUp Monitoring: an administrator is viewing your screen live";
+    private const string MonitoredTip = "Samarveer Monitoring is active on this PC";
+    private const string LiveTip = "Samarveer Monitoring: an administrator is viewing your screen live";
     private Form? _banner;
     private NotifyIcon? _tray;
     private Icon? _green, _red;
@@ -79,7 +79,7 @@ public sealed class LiveIndicator
         "An authorised administrator can view the screen live. While that happens, this icon turns red and a " +
         "notice is shown at the top of the screen. Every live view is logged.\n\n" +
         "Questions: contact HR or your IT administrator.",
-        "PageUp Monitoring", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        "Samarveer Monitoring", MessageBoxButtons.OK, MessageBoxIcon.Information);
 
     private static Icon Dot(Color color)
     {

@@ -46,7 +46,7 @@ installed from the signed MSI, including the lock/unlock test (passed).
 - **Not run live:** the full agent path (service heartbeat → helper connects → `ready` → `stopLive` → disconnect).
   It builds and its parts are tested, but your dev agent was running and you chose to restart it yourself.
   To check: stop your agent, run `dev\run-agent.ps1 -SkipSetup` (it rebuilds), open **Live view**.
-  `%TEMP%\PageUp.Monitoring.Helper.log` should show "connecting to KVS" only after you press Start, and
+  `%TEMP%\Samarveer.Monitoring.Helper.log` should show "connecting to KVS" only after you press Start, and
   "ending (stopped by the service)" after Stop.
 
 **Phase 7 (Dec 5): what was built and tested**
@@ -58,7 +58,7 @@ installed from the signed MSI, including the lock/unlock test (passed).
   Trusted Signing.
 - **Hardening:**
   - service DACL: users may only query, with no start/stop/config/delete;
-  - `C:\ProgramData\PageUp\Monitoring`: SYSTEM + Administrators only;
+  - `C:\ProgramData\Samarveer\Monitoring`: SYSTEM + Administrators only;
   - Program Files folder: users can read/execute only;
   - recovery actions, also on non-zero exit;
   - the enrollment key is hidden from MSI logs;
@@ -75,7 +75,7 @@ installed from the signed MSI, including the lock/unlock test (passed).
   - clean silent uninstall;
   - **lock/unlock (second run):** the service recorded `lock` 11:49:23 and `unlock` 11:50:56, which time
     tracking derived as a 92 s *locked* interval.
-  - Fixed after the run: uninstall now also removes the empty `C:\ProgramData\PageUp` parent folder.
+  - Fixed after the run: uninstall now also removes the empty `C:\ProgramData\Samarveer` parent folder.
 - **Pilot runbook:** `PILOT.md` (Intune Win32 app deployment, checks, acceptance sign-off sheet).
 
 **C2: what was built**
@@ -128,10 +128,10 @@ installed from the signed MSI, including the lock/unlock test (passed).
   - `sam validate --lint` passes.
   - Test deploy to LocalStack: queue, DLQ, redrive, public-access block, encryption and IAM all came out as
     intended. LocalStack didn't apply the lifecycle rule, so check it on real AWS.
-- **Deployed Dec 5:** stack `pageup-monitoring` in ap-south-1 (account …7641).
+- **Deployed Dec 5:** stack `samarveer-monitoring` in ap-south-1 (account …7641).
   - queue `monitoring-events` + DLQ;
-  - bucket `pageup-monitoring-screenshots-891290897641-ap-south-1` (1-day lifecycle verified);
-  - users `pageup-monitoring-admin-web` and `pageup-monitoring-consumer`.
+  - bucket `samarveer-monitoring-screenshots-891290897641-ap-south-1` (1-day lifecycle verified);
+  - users `samarveer-monitoring-admin-web` and `samarveer-monitoring-consumer`.
   - The first attempt failed because an SQS queue policy may name only one resource per statement; split into
     one policy per queue.
 - **Preflight with admin-web's own key (Dec 5):** all checks passed. Test object and message cleaned up.
@@ -160,10 +160,10 @@ installed from the signed MSI, including the lock/unlock test (passed).
   - `deploy/azure-appservice.ps1` covers ACR build, plan, web app, managed-identity pull, Always On / HTTPS /
     health check, app settings from the env file, and an optional custom domain + managed certificate.
   - All `az` flags were checked against CLI 2.79; the script parses; env parsing was tested on the real file.
-  - **Deployed Dec 5:** `https://pageup-monitoring.azurewebsites.net`
-    - resource group `samarveer-auto-parts`, plan `pageup-monitoring-plan` (B1 Linux);
-    - image `sapbackend.azurecr.io/pageup-monitoring-web` (built with `az acr build`).
-  - **Registry pull:** a scoped ACR token `pageup-monitoring-pull` (pull-only, `pageup-monitoring-web` only).
+  - **Deployed Dec 5:** `https://samarveer-monitoring.azurewebsites.net`
+    - resource group `samarveer-auto-parts`, plan `samarveer-monitoring-plan` (B1 Linux);
+    - image `sapbackend.azurecr.io/samarveer-monitoring-web` (built with `az acr build`).
+  - **Registry pull:** a scoped ACR token `samarveer-monitoring-pull` (pull-only, `samarveer-monitoring-web` only).
     - The user is Contributor, so the AcrPull role assignment for the managed identity was refused.
     - The script runs with `-RegistryAuth Token`; each run issues a new token password.
   - **Verified live:**
@@ -179,7 +179,7 @@ installed from the signed MSI, including the lock/unlock test (passed).
   - The setup program's real error was lost under msiexec. The failure ran as SYSTEM, while a user-run Setup
     succeeded; the likely cause is a root certificate Windows fetched on demand.
   - **Setup now:**
-    - writes every failure with the full exception chain to Event Viewer (Application, source "PageUp Monitoring
+    - writes every failure with the full exception chain to Event Viewer (Application, source "Samarveer Monitoring
       Setup": 1000 registered, 1001 failed, 1002 kept the registration, 2001 retry);
     - retries the Samarveer lookup and the registration 3 times, 5 s / 10 s apart (network or 5xx only, not a
       wrong key or employee).
@@ -192,7 +192,7 @@ installed from the signed MSI, including the lock/unlock test (passed).
     - upgrades 0.1.0 → 0.1.1 → 0.1.2: exit 0, service running, config kept;
     - 0.1.2 added no new assignment row.
   - `deploy/install-agent.cmd`: one-click install. It self-elevates, asks for the employee number, retries once
-    on 1603, upgrades a PC that already has the agent, and takes any `PageUpMonitoringAgent-*.msi` next to it.
+    on 1603, upgrades a PC that already has the agent, and takes any `SamarveerMonitoringAgent-*.msi` next to it.
 - **Agent 0.2.0 + server change (Dec 7, user decision): employees are assigned only by admins in the panel.**
   - **Install:** needs only `SERVER` and `ENROLLMENTKEY`, with no Samarveer call and no employee choice.
     `install-agent.cmd` no longer asks anything.
@@ -290,7 +290,7 @@ installed from the signed MSI, including the lock/unlock test (passed).
     timeout. The heartbeat uses fresh connections after 3 failures.
   - **Backoff:** events and screenshots back off at most 2 min (was 5).
   - **Logging:** clear "no network or DNS" messages; Information-level agent messages go to Event Viewer
-    (source *PageUp.Monitoring.Agent*; PILOT.md had the wrong source name).
+    (source *Samarveer.Monitoring.Agent*; PILOT.md had the wrong source name).
   - **Verified on Windows (.NET 10):** DNS failure classified, a refused connection is not, the flush call works,
     and a kick ends a 30 s wait in 0.3 s.
   - **Compatible with the server currently deployed;** Request screenshot (0.4.0) still needs the panel deploy.

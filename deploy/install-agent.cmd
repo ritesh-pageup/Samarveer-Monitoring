@@ -1,18 +1,18 @@
 @echo off
 setlocal EnableExtensions
 rem ===========================================================================================
-rem  PageUp Monitoring Agent - one-click install / upgrade.
-rem  Put this file next to PageUpMonitoringAgent-<version>.msi and double-click it.
+rem  Samarveer Monitoring Agent - one-click install / upgrade.
+rem  Put this file next to SamarveerMonitoringAgent-<version>.msi and double-click it.
 rem  It asks for administrator rights, then installs silently. The PC appears in the panel under
 rem  Devices as "unassigned": an admin assigns its employee there (until then: status only,
 rem  no screenshots, no live view). On a PC that already has the agent it upgrades it.
 rem  KEEP THIS FILE PRIVATE: it contains the enrollment key.
 rem ===========================================================================================
-set "SERVER=https://pageup-monitoring.azurewebsites.net"
-set "ENROLLMENTKEY=PUT-THE-ENROLLMENT-KEY-HERE"
+set "SERVER=https://samarveer-monitoring.azurewebsites.net"
+set "ENROLLMENTKEY=G0DHoeh1xrovX7YvrXip1sns-7dCbG47-aHN9Pbnu_hdIbRs"
 set "MSI="
-for %%F in ("%~dp0PageUpMonitoringAgent-*.msi") do set "MSI=%%~fF"
-set "LOG=%TEMP%\pageup-install.log"
+for %%F in ("%~dp0SamarveerMonitoringAgent-*.msi") do set "MSI=%%~fF"
+set "LOG=%TEMP%\samarveer-install.log"
 
 rem --- administrator rights (UAC prompt) ---------------------------------------------------
 net session >nul 2>&1
@@ -23,20 +23,18 @@ if errorlevel 1 (
 )
 
 echo.
-echo  PageUp Monitoring Agent - install
-echo  ---------------------------------
+echo  Samarveer Monitoring Agent - install
+echo  ------------------------------------
 if not defined MSI (
-  echo  No PageUpMonitoringAgent-*.msi found next to this file ^(%~dp0^).
+  echo  No SamarveerMonitoringAgent-*.msi found next to this file ^(%~dp0^).
   goto :end
 )
 echo  Installer: %MSI%
 
-sc query PageUpMonitoringAgent >nul 2>&1
-if not errorlevel 1 (
-  echo  The agent is already installed on this PC: upgrading it ^(its registration and employee are kept^).
-  set "PROPS="
-  goto :run
-)
+rem An upgrade passes only SERVER: the saved enrollment key is reused. A PC registered with another server address
+rem moves to SERVER; the device and its employee are kept (they are tied to the PC's MachineGuid, not to the address).
+sc query SamarveerMonitoringAgent >nul 2>&1
+if not errorlevel 1 goto :upgrade
 if "%ENROLLMENTKEY%"=="PUT-THE-ENROLLMENT-KEY-HERE" (
   echo  This file is not set up yet: edit it and set ENROLLMENTKEY.
   goto :end
@@ -44,6 +42,11 @@ if "%ENROLLMENTKEY%"=="PUT-THE-ENROLLMENT-KEY-HERE" (
 echo  Installing on %COMPUTERNAME% ...
 echo  The employee using this PC must be informed of monitoring under the company monitoring policy.
 set PROPS=SERVER="%SERVER%" ENROLLMENTKEY="%ENROLLMENTKEY%"
+goto :run
+
+:upgrade
+echo  The agent is already installed on this PC: upgrading it ^(its registration and employee are kept^).
+set PROPS=SERVER="%SERVER%"
 
 :run
 set /a TRY=0
@@ -61,16 +64,16 @@ if "%RC%"=="1603" if %TRY% lss 2 (
 )
 echo.
 echo  INSTALL FAILED ^(code %RC%^).
-echo  The reason is in Event Viewer: Windows Logs ^> Application, source "PageUp Monitoring Setup".
+echo  The reason is in Event Viewer: Windows Logs ^> Application, source "Samarveer Monitoring Setup".
 echo  Log: %LOG%
 findstr /i /c:"returned actual error code" /c:"Error 1" /c:"First install needs" "%LOG%"
 goto :end
 
 :ok
 timeout /t 5 /nobreak >nul
-sc query PageUpMonitoringAgent | find "RUNNING" >nul
+sc query SamarveerMonitoringAgent | find "RUNNING" >nul
 if errorlevel 1 (
-  echo  Installed, but the service is not running yet. Check: sc query PageUpMonitoringAgent
+  echo  Installed, but the service is not running yet. Check: sc query SamarveerMonitoringAgent
 ) else (
   echo.
   echo  DONE. The agent is installed and running on %COMPUTERNAME%.

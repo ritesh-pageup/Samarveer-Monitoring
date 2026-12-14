@@ -3,7 +3,7 @@ using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text;
 
-namespace PageUp.Monitoring.Agent;
+namespace Samarveer.Monitoring.Agent;
 
 /// <summary>Win32 helpers to start a process in the user's session and to identify pipe clients.</summary>
 internal static class SessionProcess

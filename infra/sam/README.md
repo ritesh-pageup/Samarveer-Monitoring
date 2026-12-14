@@ -21,28 +21,28 @@ Needs AWS CLI v2 and SAM CLI. The identity you deploy with needs CloudFormation,
 aws configure                     # or: aws sso login --profile <name>, then add --profile <name> below
 cd infra\sam
 sam validate --lint
-sam deploy                        # uses samconfig.toml: stack pageup-monitoring in ap-south-1; shows the change set, asks to confirm
+sam deploy                        # uses samconfig.toml: stack samarveer-monitoring in ap-south-1; shows the change set, asks to confirm
 ```
 
 - Pick your own bucket name: `sam deploy --parameter-overrides BucketName=<globally-unique-name>`. Otherwise
-  it's `pageup-monitoring-screenshots-<account>-<region>`.
+  it's `samarveer-monitoring-screenshots-<account>-<region>`.
 - If a queue named `monitoring-events` already exists in that account and region (e.g. from
   `infra\sqs-setup.ps1`), the deploy fails. Delete that queue first, or deploy with `QueueName=<other>`.
 
 ## After the deploy
 
 1. **Outputs:**
-   `aws cloudformation describe-stacks --stack-name pageup-monitoring --query "Stacks[0].Outputs" --output table`
+   `aws cloudformation describe-stacks --stack-name samarveer-monitoring --query "Stacks[0].Outputs" --output table`
    - `SqsQueueUrl` → `SQS_QUEUE_URL`
    - `S3Bucket` → `S3_BUCKET`
    - `Region` → `AWS_REGION` and `KVS_REGION`
    - `KvsChannelPrefix` → `KVS_CHANNEL_PREFIX`
 
    Admin-web and the consumer both need these.
-2. **Access keys:** IAM console → Users → `pageup-monitoring-admin-web` → Security credentials → Create access key
+2. **Access keys:** IAM console → Users → `samarveer-monitoring-admin-web` → Security credentials → Create access key
    ("Application running outside AWS").
    - Put it in admin-web's env only: `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`.
-   - Do the same with `pageup-monitoring-consumer` for the consumer.
+   - Do the same with `samarveer-monitoring-consumer` for the consumer.
    - Keep each key on its own server only. Rotate them every 90 days or so. Never commit them.
 3. **Check:**
    `aws s3api get-bucket-lifecycle-configuration --bucket <S3Bucket>` shows the `expire-screenshots` rule.

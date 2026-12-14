@@ -147,7 +147,7 @@ export default function DevicesView({ devices, initialStatusFilter = 'All', empl
           </div>
           <select aria-label="Filter by status" value={statusFilter} onChange={onFilter(setStatusFilter)} className={sel}>
             <option value="All">Status: All</option>
-            {['Online', 'Working', 'Idle', 'On break', 'Asleep', 'Offline', 'Unassigned', 'Disabled'].map((s) => <option key={s} value={s}>{s}</option>)}
+            {['Online', 'Working', 'Idle', 'On break', 'Asleep', 'Shut down', 'Offline', 'Unassigned', 'Disabled'].map((s) => <option key={s} value={s}>{s}</option>)}
           </select>
           <select aria-label="Filter by OS" value={osFilter} onChange={onFilter(setOsFilter)} className={sel}>
             <option value="All">OS: All</option>

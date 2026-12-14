@@ -3,9 +3,9 @@ using System.IO.Pipes;
 using System.Security.AccessControl;
 using System.Security.Principal;
 using Microsoft.Extensions.Hosting.WindowsServices;
-using PageUp.Monitoring.Shared;
+using Samarveer.Monitoring.Shared;
 
-namespace PageUp.Monitoring.Agent;
+namespace Samarveer.Monitoring.Agent;
 
 /// <summary>
 /// Keeps one helper running in the active console session and talks to it over a named pipe.

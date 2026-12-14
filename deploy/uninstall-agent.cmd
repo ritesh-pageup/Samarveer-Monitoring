@@ -1,13 +1,13 @@
 @echo off
 setlocal EnableExtensions
 rem ===========================================================================================
-rem  PageUp Monitoring Agent - uninstall (needs a one-time code from the panel).
+rem  Samarveer Monitoring Agent - uninstall (needs a one-time code from the panel).
 rem  1. An admin opens the panel > Devices > this PC > "Uninstall code" (valid 60 min, one use).
 rem  2. On this PC, double-click this file, approve the administrator prompt, enter the code.
 rem  The agent is not listed in Settings > Apps: this file (or msiexec /x ... UNINSTALLKEY=) removes it.
 rem ===========================================================================================
 set "UPGRADECODE={6F2B9C3E-4D8A-4C61-9E5B-2A7D1C0F8B44}"
-set "LOG=%TEMP%\pageup-uninstall.log"
+set "LOG=%TEMP%\samarveer-uninstall.log"
 
 net session >nul 2>&1
 if errorlevel 1 (
@@ -17,8 +17,8 @@ if errorlevel 1 (
 )
 
 echo.
-echo  PageUp Monitoring Agent - uninstall
-echo  -----------------------------------
+echo  Samarveer Monitoring Agent - uninstall
+echo  --------------------------------------
 set "PRODUCT="
 for /f "usebackq delims=" %%P in (`powershell -NoProfile -Command "(New-Object -ComObject WindowsInstaller.Installer).RelatedProducts('%UPGRADECODE%') | Select-Object -First 1"`) do set "PRODUCT=%%P"
 if not defined PRODUCT (
@@ -48,7 +48,7 @@ if "%RC%"=="3010" (
 echo.
 echo  UNINSTALL REFUSED OR FAILED ^(code %RC%^). Nothing was removed.
 echo  Usually: the code is wrong, expired ^(60 min^), already used, or for another PC - create a new one in the panel.
-echo  Details: Event Viewer ^> Windows Logs ^> Application, source "PageUp Monitoring Setup". Log: %LOG%
+echo  Details: Event Viewer ^> Windows Logs ^> Application, source "Samarveer Monitoring Setup". Log: %LOG%
 
 :end
 echo.

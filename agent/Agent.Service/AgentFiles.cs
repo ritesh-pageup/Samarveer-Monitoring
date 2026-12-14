@@ -1,4 +1,4 @@
-namespace PageUp.Monitoring.Agent;
+namespace Samarveer.Monitoring.Agent;
 
 public sealed record AgentFiles(string DataDir)
 {

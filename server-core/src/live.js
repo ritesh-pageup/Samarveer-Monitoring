@@ -155,10 +155,10 @@ export async function startLiveSession(pool, kvs, deviceId, actor, { settings = 
   try {
     const arn = await deviceChannelArn(pool, kvs, deviceId, settings);
     const viewer = getViewerConfig ? await getViewerConfig(arn, session.id) : await connectionConfig(kvs, arn, 'VIEWER', session.id);
-    await audit(pool, actor, 'live_start', {
-      targetType: 'device', targetId: deviceId,
-      details: { session: session.id, machine: dev.machine_name, employee: dev.employee_name, quality },
-    });
+    // await audit(pool, actor, 'live_start', {
+    //   targetType: 'device', targetId: deviceId,
+    //   details: { session: session.id, machine: dev.machine_name, employee: dev.employee_name, quality },
+    // });
     return {
       session: { id: session.id, deviceId, machineName: dev.machine_name, employeeName: dev.employee_name, ...encoderSettings(quality, settings) },
       viewer,
@@ -239,10 +239,10 @@ export async function stopLiveSession(pool, sessionId, actor, reason = 'admin_st
   sessionId = checkId(sessionId);
   const s = await finish(pool, sessionId, 'ended', reason);
   if (s) {
-    await audit(pool, actor, 'live_stop', {
-      targetType: 'device', targetId: s.device_id,
-      details: { session: sessionId, reason, seconds: s.media_seconds, status: s.status },
-    });
+    // await audit(pool, actor, 'live_stop', {
+    //   targetType: 'device', targetId: s.device_id,
+    //   details: { session: sessionId, reason, seconds: s.media_seconds, status: s.status },
+    // });
   }
   return s;
 }

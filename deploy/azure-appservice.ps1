@@ -15,11 +15,11 @@
 
 .EXAMPLE
   cd Monitoring
-  powershell -ExecutionPolicy Bypass -File deploy\azure-appservice.ps1 -ResourceGroup samarveer-rg -AppName pageup-monitoring -Registry samarveeracr
+  powershell -ExecutionPolicy Bypass -File deploy\azure-appservice.ps1 -ResourceGroup samarveer-rg -AppName samarveer-monitoring -Registry samarveeracr
 
 .EXAMPLE
   # later: add the custom domain (run once the DNS records it prints exist)
-  powershell -ExecutionPolicy Bypass -File deploy\azure-appservice.ps1 -ResourceGroup samarveer-rg -AppName pageup-monitoring -Registry samarveeracr -SkipBuild -CustomDomain monitor.example.com
+  powershell -ExecutionPolicy Bypass -File deploy\azure-appservice.ps1 -ResourceGroup samarveer-rg -AppName samarveer-monitoring -Registry samarveeracr -SkipBuild -CustomDomain monitor.example.com
 
 .NOTES
   Needs Azure CLI 2.60+ and "az login". The signed-in account needs Contributor on the resource group and,
@@ -30,16 +30,16 @@ param(
   [Parameter(Mandatory = $true)][string]$AppName,      # https://<AppName>.azurewebsites.net (globally unique)
   [Parameter(Mandatory = $true)][string]$Registry,     # Azure Container Registry name (without .azurecr.io)
   [string]$Location = 'centralindia',
-  [string]$PlanName = 'pageup-monitoring-plan',
+  [string]$PlanName = 'samarveer-monitoring-plan',
   [string]$Sku = 'B1',
-  [string]$ImageName = 'pageup-monitoring-web',
+  [string]$ImageName = 'samarveer-monitoring-web',
   [string]$ImageTag = (Get-Date -Format 'yyyyMMdd-HHmmss'),
   [string]$EnvFile,
   [string]$CustomDomain,
   # Identity = the app's managed identity gets AcrPull (needs an Owner once).
   # Token     = a registry token that can only pull $ImageName (a Contributor can set it up).
   [ValidateSet('Identity', 'Token')][string]$RegistryAuth = 'Identity',
-  [string]$TokenName = 'pageup-monitoring-pull',
+  [string]$TokenName = 'samarveer-monitoring-pull',
   [switch]$CreateRegistry,
   [switch]$SkipBuild
 )
@@ -181,7 +181,7 @@ if (-not $pullGranted) {
 }
 
 # --- 5. configuration ----------------------------------------------------------------------------------
-$tmp = New-Item -ItemType Directory -Path (Join-Path $env:TEMP ("pageup-deploy-" + [guid]::NewGuid()))
+$tmp = New-Item -ItemType Directory -Path (Join-Path $env:TEMP ("samarveer-deploy-" + [guid]::NewGuid()))
 try {
   Step 'Always On, HTTPS only, TLS 1.2, FTP off, health check /api/health, container logs'
   # JSON goes through files ("@file"): PowerShell 5.1 strips quotes from JSON passed to native programs.
@@ -246,4 +246,4 @@ Write-Host "  Panel:        $url"
 Write-Host "  Health:       $url/api/health"
 Write-Host "  Image:        $image"
 Write-Host "  Logs:         az webapp log tail -g $ResourceGroup -n $AppName"
-Write-Host "  Agent install: msiexec /i PageUpMonitoringAgent-<ver>.msi /qn SERVER=$url ENROLLMENTKEY=<ENROLLMENT_KEY from the env file>  (then assign the PC in the panel: Devices)"
+Write-Host "  Agent install: msiexec /i SamarveerMonitoringAgent-<ver>.msi /qn SERVER=$url ENROLLMENTKEY=<ENROLLMENT_KEY from the env file>  (then assign the PC in the panel: Devices)"

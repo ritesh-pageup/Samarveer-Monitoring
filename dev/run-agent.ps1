@@ -24,9 +24,9 @@ $root = Split-Path -Parent $PSScriptRoot
 $bin = Join-Path $root '.devrun\agent'
 $data = Join-Path $root '.devrun\agent-data'
 
-$svc = Get-Service -Name PageUpMonitoringAgent -ErrorAction SilentlyContinue
+$svc = Get-Service -Name SamarveerMonitoringAgent -ErrorAction SilentlyContinue
 if ($svc -and $svc.Status -eq 'Running') {
-  throw 'The installed PageUpMonitoringAgent service is running on this PC. It is the same device, so the two would keep replacing each other''s token. Stop it first (Administrator: Stop-Service PageUpMonitoringAgent) or uninstall it (Setup.exe --uninstall).'
+  throw 'The installed SamarveerMonitoringAgent service is running on this PC. It is the same device, so the two would keep replacing each other''s token. Stop it first (Administrator: Stop-Service SamarveerMonitoringAgent) or uninstall it (Setup.exe --uninstall).'
 }
 
 $adminEnv = Join-Path $root 'admin-web\.env.local'
@@ -49,13 +49,13 @@ if (-not $SkipSetup -or -not (Test-Path (Join-Path $data 'agent.json'))) {
   try { Invoke-RestMethod "$SamarveerUrl/api/public/employees" -TimeoutSec 10 | Out-Null }
   catch { throw "Samarveer backend not reachable at $SamarveerUrl - start it first (samarveer-auto-parts-backend: node server.js)." }
   Write-Host "`n== Setup: pick the employee for this PC" -ForegroundColor Cyan
-  & (Join-Path $bin 'PageUp.Monitoring.Setup.exe') --server $ServerUrl --samarveer $SamarveerUrl --enrollment-key $key `
+  & (Join-Path $bin 'Samarveer.Monitoring.Setup.exe') --server $ServerUrl --samarveer $SamarveerUrl --enrollment-key $key `
     --no-service --data-dir $data
   if ($LASTEXITCODE -ne 0) { throw 'Setup did not complete.' }
 }
 
 Write-Host "`n== Agent running (debug logs). Screenshots start ~20 s in, then every interval. Ctrl+C to stop." -ForegroundColor Cyan
 Write-Host "   Watch it at http://localhost:3100 and http://localhost:3100/screenshots`n"
-$agentArgs = @("--DataDir=$data", '--Logging:LogLevel:PageUp=Debug')
+$agentArgs = @("--DataDir=$data", '--Logging:LogLevel:Samarveer=Debug')
 if ($StopAfterSeconds -gt 0) { $agentArgs += "--StopAfterSeconds=$StopAfterSeconds" }
-& (Join-Path $bin 'PageUp.Monitoring.Agent.exe') @agentArgs
+& (Join-Path $bin 'Samarveer.Monitoring.Agent.exe') @agentArgs

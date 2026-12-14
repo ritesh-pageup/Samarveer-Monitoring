@@ -1,6 +1,6 @@
 using System.Text.Json.Serialization;
 
-namespace PageUp.Monitoring.Shared;
+namespace Samarveer.Monitoring.Shared;
 
 /// <summary>ICE server as returned by the monitoring server (browser RTCIceServer shape).</summary>
 public sealed record IceServerConfig(

@@ -1,6 +1,12 @@
 /** Heartbeat timing shared by the agent defaults, the sweeper and the panel. */
 export const HEARTBEAT_SECONDS = 15;
 export const OFFLINE_AFTER_SECONDS = 45;
+/**
+ * Windows Fast Startup (on by default): Start > Shut down signs the user out and then HIBERNATES, so the agent
+ * gets a sleep (power Suspend), not a shutdown. A sleep this soon after a sign-out, with no sign-in between,
+ * is shown as "Shut down" (and its resume as "Started up"). An ordinary sleep happens while someone is signed in.
+ */
+export const SHUTDOWN_AFTER_LOGOFF_SECONDS = 60;
 /** A service stop that isn't a Windows shutdown is an alert if the agent isn't back by then (an upgrade takes < 1 min). */
 export const STOPPED_ALERT_SECONDS = 180;
 

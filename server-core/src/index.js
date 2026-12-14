@@ -3,7 +3,7 @@ export { HttpError } from './errors.js';
 export { checkEnrollmentKey, registerDevice, authenticateDevice, recordHeartbeat, getEmployee } from './devices.js';
 export { parseEventBatch, applyEvents, EVENT_TYPES, MAX_BATCH } from './events.js';
 export { createSqsClient, enqueueEvents, handleQueueMessage, pollQueue } from './queue.js';
-export { sweepOfflineDevices, HEARTBEAT_SECONDS, OFFLINE_AFTER_SECONDS, STOPPED_ALERT_SECONDS } from './presence.js';
+export { sweepOfflineDevices, HEARTBEAT_SECONDS, OFFLINE_AFTER_SECONDS, STOPPED_ALERT_SECONDS, SHUTDOWN_AFTER_LOGOFF_SECONDS } from './presence.js';
 export { listDevices, listAlerts, listRecentEvents } from './queries.js';
 export {
   agentSettings, screenshotSettings, createS3Client, screenshotKey, presignScreenshotUpload, recordScreenshot,

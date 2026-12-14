@@ -1,6 +1,6 @@
 using Microsoft.Extensions.Hosting.WindowsServices;
-using PageUp.Monitoring.Agent;
-using PageUp.Monitoring.Shared;
+using Samarveer.Monitoring.Agent;
+using Samarveer.Monitoring.Shared;
 
 var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings
 {
@@ -15,9 +15,9 @@ if (WindowsServiceHelpers.IsWindowsService())
     builder.Services.AddSingleton<IHostLifetime, MonitorServiceLifetime>();
 }
 builder.Services.Configure<HostOptions>(o => o.ShutdownTimeout = TimeSpan.FromSeconds(15));
-// Event Viewer (Application, source "PageUp.Monitoring.Agent"): the agent's own Information messages too
+// Event Viewer (Application, source "Samarveer.Monitoring.Agent"): the agent's own Information messages too
 // (connection lost / restored, settings, live sessions), not only warnings - needed to diagnose pilot PCs.
-builder.Logging.AddFilter<Microsoft.Extensions.Logging.EventLog.EventLogLoggerProvider>("PageUp.Monitoring", LogLevel.Information);
+builder.Logging.AddFilter<Microsoft.Extensions.Logging.EventLog.EventLogLoggerProvider>("Samarveer.Monitoring", LogLevel.Information);
 
 var dataDir = builder.Configuration["DataDir"] ?? AgentPaths.DataDir; // --DataDir=... for console testing
 builder.Services.AddSingleton(new AgentFiles(dataDir));

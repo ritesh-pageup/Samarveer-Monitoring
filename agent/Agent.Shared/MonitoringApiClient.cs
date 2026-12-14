@@ -3,7 +3,7 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 
-namespace PageUp.Monitoring.Shared;
+namespace Samarveer.Monitoring.Shared;
 
 public sealed class ApiException(HttpStatusCode status, string message) : Exception(message)
 {
@@ -31,7 +31,7 @@ public sealed class MonitoringApiClient(HttpClient http)
     {
         BaseAddress = new Uri(serverUrl.TrimEnd('/') + "/"),
         Timeout = timeout ?? TimeSpan.FromSeconds(20),
-        DefaultRequestHeaders = { UserAgent = { new ProductInfoHeaderValue("PageUpMonitoringAgent", DeviceInfo.AgentVersion) } },
+        DefaultRequestHeaders = { UserAgent = { new ProductInfoHeaderValue("SamarveerMonitoringAgent", DeviceInfo.AgentVersion) } },
     };
 
     public async Task<RegisterResult> RegisterAsync(string enrollmentKey, RegisterRequest body, CancellationToken ct = default)

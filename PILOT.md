@@ -18,7 +18,7 @@ the full rollout. Plan for 2 weeks. Pick a mix:
 | 4 | AWS: SQS queue + S3 bucket (`infra\sqs-setup.ps1`, `infra\s3-setup.ps1`), IAM role for the servers incl. KVS permissions (README "Live view") | IT |
 | 5 | admin-web env: `ENROLLMENT_KEY` (long random), `SESSION_SECRET`, `SAMARVEER_API_URL`, `KVS_CHANNEL_PREFIX=monitoring` | IT |
 | 6 | Samarveer backend with the `/api/public/employees` change deployed; pilot employees exist and are active | Dev |
-| 7 | Code-signing certificate (OV/EV or Azure Trusted Signing). Build: `agent\build-release.ps1 -CertThumbprint <thumb>` → `dist\PageUpMonitoringAgent-<ver>.msi` | Dev |
+| 7 | Code-signing certificate (OV/EV or Azure Trusted Signing). Build: `agent\build-release.ps1 -CertThumbprint <thumb>` → `dist\SamarveerMonitoringAgent-<ver>.msi` | Dev |
 | 8 | Admin accounts: pilot admins have Samarveer HRMS `admin`/`superadmin` | HR |
 
 ## 2. Deploy
@@ -26,12 +26,12 @@ the full rollout. Plan for 2 weeks. Pick a mix:
 **Intune (recommended):** a **Win32 app**, not "line-of-business". LOB allows only one command-line argument.
 - **Package:** the MSI wrapped with the Microsoft Win32 Content Prep Tool (`.intunewin`).
 - **Install command:**
-  `msiexec /i PageUpMonitoringAgent-<ver>.msi /qn SERVER=https://monitor.example.com ENROLLMENTKEY=<key>`
+  `msiexec /i SamarveerMonitoringAgent-<ver>.msi /qn SERVER=https://monitor.example.com ENROLLMENTKEY=<key>`
   - the same command for every PC: employees are assigned afterwards in the panel.
 - **Uninstall command:** `msiexec /x {ProductCode} /qn UNINSTALLKEY=<one-time code>`. Without a valid code the
   uninstall is refused. An admin creates the code per PC in the panel (Devices → Uninstall code; 60 min, one use).
 - **Install behaviour:** System.
-- **Detection rule:** the MSI product code, or the service `PageUpMonitoringAgent` exists.
+- **Detection rule:** the MSI product code, or the service `SamarveerMonitoringAgent` exists.
 
 **GPO:** assign the MSI, with a transform (.mst) that sets the properties.
 
@@ -51,7 +51,7 @@ nobody. Employees are never chosen at install time.
 ## 3. What to check on each pilot PC (day 1)
 
 - **Panel → Devices:** the PC is online and mapped to the right employee.
-- **Tray:** a green "PageUp Monitoring" icon; *About monitoring* opens the notice.
+- **Tray:** a green "Samarveer Monitoring" icon; *About monitoring* opens the notice.
 - **Screenshots:** they appear every 2 min and are older than 24 h nowhere.
 - **Activity:** the timeline matches the person's day (active / idle / locked / sleep).
 - **Live view:**
@@ -78,7 +78,7 @@ nobody. Employees are never chosen at install time.
 | Live view through TURN when UDP is blocked | The firewalled PC: the viewer shows "via AWS TURN relay" | ☐ |
 | Reports export to Excel and PDF with all filters | Export each report for the pilot week | ☐ |
 | Offline events delivered after reconnect, no duplicates | Network-pull test | ☐ |
-| Agent restarts after being killed; a standard user cannot stop or uninstall it | As a standard user: `sc stop PageUpMonitoringAgent` → access denied; uninstall from Settings → needs admin | ☐ |
+| Agent restarts after being killed; a standard user cannot stop or uninstall it | As a standard user: `sc stop SamarveerMonitoringAgent` → access denied; uninstall from Settings → needs admin | ☐ |
 | Employees are disclosed and see an indicator during live view | Policy sign-off + tray/banner check | ☐ |
 
 ## 5. Watch during the pilot
@@ -89,9 +89,9 @@ nobody. Employees are never chosen at install time.
 - **AWS cost:** KVS channels (about $0.03/PC/month), TURN minutes, S3 requests. Compare with the plan's
   estimate of about $10–19/month for 60 PCs.
 - **Clock skew:** PCs with a wrong clock skew event times. Keep Windows time sync on.
-- **Helper log on a problem PC:** `%TEMP%\PageUp.Monitoring.Helper.log` (in that user's profile).
-- **Agent log on a problem PC:** Windows **Event Viewer → Application**, source *PageUp.Monitoring.Agent* (the agent's own warnings; *PageUpMonitoringAgent* has only Windows' service start/stop messages).
-- **Failed install (MSI 1603):** Event Viewer → Application, source *PageUp Monitoring Setup*, has the real reason
+- **Helper log on a problem PC:** `%TEMP%\Samarveer.Monitoring.Helper.log` (in that user's profile).
+- **Agent log on a problem PC:** Windows **Event Viewer → Application**, source *Samarveer.Monitoring.Agent* (the agent's own warnings; *SamarveerMonitoringAgent* has only Windows' service start/stop messages).
+- **Failed install (MSI 1603):** Event Viewer → Application, source *Samarveer Monitoring Setup*, has the real reason
   (event 1001). `deploy\install-agent.cmd` installs with one double-click and retries once.
 
 ## 6. Exit

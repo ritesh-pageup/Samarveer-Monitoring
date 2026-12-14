@@ -1,8 +1,8 @@
 using System.IO.Pipes;
-using PageUp.Monitoring.Helper;
-using PageUp.Monitoring.Shared;
+using Samarveer.Monitoring.Helper;
+using Samarveer.Monitoring.Shared;
 
-// PageUp.Monitoring.Helper.exe — launched by the agent service into the logged-in user's session.
+// Samarveer.Monitoring.Helper.exe — launched by the agent service into the logged-in user's session.
 // Connects to the service's pipe and answers capture requests. Holds no credentials, talks to no network,
 // and writes nothing to disk. Exits when the service has been unreachable for a minute (the service
 // relaunches it when needed).
@@ -11,7 +11,7 @@ using PageUp.Monitoring.Shared;
 if (args.Length >= 1 && args[0] == "--self-test")
 {
     var problem = Vp8Encoder.SelfTest();
-    File.WriteAllText(Path.Combine(Path.GetTempPath(), "PageUp.Monitoring.Helper.selftest.txt"), problem ?? "ok");
+    File.WriteAllText(Path.Combine(Path.GetTempPath(), "Samarveer.Monitoring.Helper.selftest.txt"), problem ?? "ok");
     return problem is null ? 0 : 1;
 }
 
@@ -31,14 +31,14 @@ if (args.Length >= 4 && args[0] == "--live-test")
     return 0;
 }
 
-using var single = new Mutex(true, @"Local\PageUpMonitoringHelper", out var first);
+using var single = new Mutex(true, @"Local\SamarveerMonitoringHelper", out var first);
 if (!first) return 0; // already running in this session
 
 // Tray icon + live-view banner from the start (disclosure); the live publisher is created on first use.
 // var notice = new LiveIndicator();
 LiveHost? live = null;
 var liveSelfTest = Vp8Encoder.SelfTest();
-var logPath = Path.Combine(Path.GetTempPath(), "PageUp.Monitoring.Helper.log");
+var logPath = Path.Combine(Path.GetTempPath(), "Samarveer.Monitoring.Helper.log");
 void HelperLog(string m)
 {
     try { File.AppendAllText(logPath, $"{DateTime.Now:yyyy-MM-dd HH:mm:ss} {m}{Environment.NewLine}"); } catch { /* best effort */ }

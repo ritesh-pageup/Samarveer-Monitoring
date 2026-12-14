@@ -1,6 +1,6 @@
-using PageUp.Monitoring.Shared;
+using Samarveer.Monitoring.Shared;
 
-namespace PageUp.Monitoring.Agent;
+namespace Samarveer.Monitoring.Agent;
 
 /// <summary>
 /// Liveness ping every HeartbeatSeconds (server-set: 15 s normally, 5 s during a live session). On stop: 'stopping'

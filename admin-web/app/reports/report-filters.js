@@ -1,6 +1,8 @@
 'use client';
 import { useRouter } from 'next/navigation';
+import { useEffect, useState } from 'react';
 import { Calendar } from 'lucide-react';
+import SearchSelect from '@/components/SearchSelect';
 
 // Report type cards + filter bar (design: UI-example ReportsView.tsx). Every change updates the URL; the server
 // builds the report from it (same parameters as the Excel/PDF export).
@@ -13,6 +15,21 @@ const TYPES = {
 
 export default function ReportFilters({ params, reports, employees, departments, today, defaults }) {
   const router = useRouter();
+  const from = params.from ?? defaults.from;
+  const to = params.to ?? defaults.to;
+  // Custom range boxes: what is typed, kept in sync with the URL after each navigation.
+  const [range, setRange] = useState({ from, to });
+  useEffect(() => { setRange({ from, to }); }, [from, to]);
+  // While a year is being typed the box reports 0002-, 0020-, ...: only a complete, plausible date navigates.
+  const fullDate = (v) => /^(19|20)\d{2}-\d{2}-\d{2}$/.test(v);
+  const setFrom = (f) => {
+    setRange((r) => ({ ...r, from: f }));
+    if (fullDate(f)) go({ from: f, to: f > to ? f : to });
+  };
+  const setTo = (t) => {
+    setRange((r) => ({ ...r, to: t }));
+    if (fullDate(t)) go({ from: t < from ? t : from, to: t });
+  };
   const go = (patch) => {
     const next = { ...params, ...patch };
     const qs = new URLSearchParams(Object.entries(next).filter(([, v]) => v));
@@ -36,16 +53,18 @@ export default function ReportFilters({ params, reports, employees, departments,
       <section aria-label="Report filters" className="bg-light-surface border border-light-border rounded-md p-md flex flex-wrap items-center gap-sm no-print">
         <div className="inline-flex rounded-md bg-light-surface-muted border border-light-border p-0.5">
           {[['day', 'Day'], ['week', 'Week'], ['month', 'Month'], ['range', 'Custom']].map(([k, l]) => (
-            <button key={k} type="button" onClick={() => go({ period: k })}
+            // Custom starts from the period on screen (e.g. this week), so the URL always has both dates.
+            <button key={k} type="button" onClick={() => go(k === 'range' ? { period: k, from: defaults.from > today ? today : defaults.from, to: defaults.to > today ? today : defaults.to } : { period: k, from: '', to: '' })}
               className={`px-md py-xs rounded font-label text-label-sm ${params.period === k ? 'bg-light-surface text-light-primary shadow-sm' : 'text-light-text-muted hover:text-light-text'}`}>{l}</button>
           ))}
         </div>
         {params.period === 'range' ? (
           <span className="inline-flex items-center gap-sm">
             <Calendar className="w-base h-base text-light-text-muted" aria-hidden="true" />
-            <input type="date" aria-label="From" className={sel} defaultValue={params.from ?? defaults.from} max={today} onChange={(e) => e.target.value && go({ from: e.target.value })} />
+            {/* Both dates always go into the URL together (a From after To moves To along, and vice versa). */}
+            <input type="date" aria-label="From" className={sel} value={range.from} max={to < today ? to : today} onChange={(e) => setFrom(e.target.value)} />
             <span className="font-body text-body-sm text-light-text-muted">to</span>
-            <input type="date" aria-label="To" className={sel} defaultValue={params.to ?? defaults.to} max={today} onChange={(e) => e.target.value && go({ to: e.target.value })} />
+            <input type="date" aria-label="To" className={sel} value={range.to} min={from} max={today} onChange={(e) => setTo(e.target.value)} />
           </span>
         ) : (
           <span className="inline-flex items-center gap-sm">
@@ -53,10 +72,9 @@ export default function ReportFilters({ params, reports, employees, departments,
             <input type="date" aria-label="Date" className={sel} defaultValue={params.date ?? today} max={today} onChange={(e) => e.target.value && go({ date: e.target.value })} />
           </span>
         )}
-        <select aria-label="Filter by employee" value={params.employee ?? ''} onChange={(e) => go({ employee: e.target.value })} className={sel}>
-          <option value="">Employee: All</option>
-          {employees.map((e) => <option key={e.id} value={e.id}>{e.name}{e.employee_no ? ` (${e.employee_no})` : ''}{e.is_active ? '' : ' · inactive'}</option>)}
-        </select>
+        <SearchSelect ariaLabel="Filter by employee" allLabel="Employee: All" placeholder="Search name or employee no." emptyText="No employee matches"
+          value={params.employee ?? ''} onChange={(v) => go({ employee: v })} className="w-[300px] max-w-full"
+          options={employees.map((e) => ({ value: e.id, label: `${e.name}${e.is_active ? '' : ' · inactive'}`, hint: e.employee_no || undefined }))} />
         <select aria-label="Filter by department" value={params.department ?? ''} onChange={(e) => go({ department: e.target.value })} className={sel}>
           <option value="">Department: All</option>
           {departments.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}

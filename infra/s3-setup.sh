@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Phase 2: private screenshot bucket. Usage: AWS_REGION=ap-south-1 BUCKET=pageup-monitoring-screenshots ./infra/s3-setup.sh
+# Phase 2: private screenshot bucket. Usage: AWS_REGION=ap-south-1 BUCKET=samarveer-monitoring-screenshots ./infra/s3-setup.sh
 # Retention is enforced by the consumer's purge job (hard 24 h). The lifecycle rule below is only a backstop
 # for orphans (uploaded but never recorded): S3 lifecycle is day-granular, so it removes them within ~48 h.
 set -euo pipefail

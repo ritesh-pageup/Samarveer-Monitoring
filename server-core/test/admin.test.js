@@ -148,6 +148,29 @@ test('live status + dashboard aggregation by designation', async () => {
   assert.ok(dash.totals.productivity > 0 && dash.totals.productivity <= 100);
 });
 
+test('live status: a sleep right after sign-out is "shutdown" (Fast Startup), a signed-in sleep stays "sleep"', async () => {
+  const mk = async (guid, events) => {
+    const { deviceId } = await core.registerDevice(pool, { machineGuid: guid, machineName: guid, employeeId: empA });
+    await assignedEarlier(pool, deviceId);
+    const s = crypto.randomUUID();
+    await core.applyEvents(pool, deviceId, core.parseEventBatch({ events: events.map(([t, at]) => ev(s, t, at)) }));
+    await core.recordHeartbeat(pool, deviceId, {});
+    return deviceId;
+  };
+  const off = await mk('g-fs-off', [['session_start', minsAgo(30)], ['logoff', minsAgo(2)], ['sleep', minsAgo(1.99)]]);
+  const nap = await mk('g-fs-nap', [['session_start', minsAgo(30)], ['sleep', minsAgo(2)]]);
+  const late = await mk('g-fs-late', [['session_start', minsAgo(30)], ['logoff', minsAgo(10)], ['sleep', minsAgo(2)]]);
+  await drain();
+  const live = await core.liveStatus(pool);
+  const st = (id) => live.find((d) => d.device_id === id).status;
+  assert.equal(st(off), 'shutdown');
+  assert.equal(st(nap), 'sleep');
+  assert.equal(st(late), 'sleep', 'signed out long before: an ordinary sleep at the logon screen');
+  const dash = core.buildDashboard(live.filter((d) => [off, nap].includes(d.device_id)), []);
+  assert.equal(dash.totals.offline, 1, 'shutting down counts as offline');
+  assert.equal(dash.totals.asleep, 1);
+});
+
 test('buildDashboard is pure and handles no data', () => {
   const d = core.buildDashboard([], []);
   assert.equal(d.totals.devices, 0);

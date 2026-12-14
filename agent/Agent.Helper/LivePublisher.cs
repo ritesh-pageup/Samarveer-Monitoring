@@ -1,9 +1,9 @@
 using System.Text.Json.Nodes;
-using PageUp.Monitoring.Shared;
+using Samarveer.Monitoring.Shared;
 using SIPSorcery.Net;
 using SIPSorceryMedia.Abstractions;
 
-namespace PageUp.Monitoring.Helper;
+namespace Samarveer.Monitoring.Helper;
 
 /// <summary>
 /// Sits on the device's KVS signaling channel as MASTER. A viewer (admin browser) sends an SDP offer; we

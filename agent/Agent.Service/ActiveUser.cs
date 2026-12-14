@@ -1,6 +1,6 @@
 using System.Runtime.InteropServices;
 
-namespace PageUp.Monitoring.Agent;
+namespace Samarveer.Monitoring.Agent;
 
 /// <summary>The interactive (console) user, resolved from Session 0 via WTS. Null when nobody is logged on.</summary>
 public static partial class ActiveUser

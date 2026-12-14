@@ -2,9 +2,9 @@ using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.Runtime.InteropServices;
-using PageUp.Monitoring.Shared;
+using Samarveer.Monitoring.Shared;
 
-namespace PageUp.Monitoring.Helper;
+namespace Samarveer.Monitoring.Helper;
 
 /// <summary>Captures all monitors (the virtual screen) with GDI, scales and encodes to JPEG.</summary>
 public static partial class ScreenCapture

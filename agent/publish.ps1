@@ -1,6 +1,6 @@
 # Builds the deployable agent folder: three self-contained single-file exes (no .NET install needed on PCs).
 #   powershell -ExecutionPolicy Bypass -File agent\publish.ps1
-# Copy dist\agent\ to the PC (or a share) and run PageUp.Monitoring.Setup.exe as Administrator.
+# Copy dist\agent\ to the PC (or a share) and run Samarveer.Monitoring.Setup.exe as Administrator.
 $ErrorActionPreference = 'Stop'
 $out = Join-Path $PSScriptRoot '..\dist\agent'
 Remove-Item $out -Recurse -Force -ErrorAction SilentlyContinue

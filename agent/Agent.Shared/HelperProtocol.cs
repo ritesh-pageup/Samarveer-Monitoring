@@ -1,4 +1,4 @@
-namespace PageUp.Monitoring.Shared;
+namespace Samarveer.Monitoring.Shared;
 
 /// <summary>
 /// Service ⇄ helper protocol over a local named pipe. The service (SYSTEM) is the pipe server; the helper,
@@ -12,8 +12,8 @@ namespace PageUp.Monitoring.Shared;
 /// </summary>
 public static class HelperProtocol
 {
-    public const string PipeName = "PageUpMonitoring.Helper.v1";
-    public const string HelperExe = "PageUp.Monitoring.Helper.exe";
+    public const string PipeName = "SamarveerMonitoring.Helper.v1";
+    public const string HelperExe = "Samarveer.Monitoring.Helper.exe";
     public const int MaxImageBytes = 8 * 1024 * 1024;
 
     public const byte CmdCapture = 1;

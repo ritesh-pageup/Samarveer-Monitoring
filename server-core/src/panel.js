@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import { withTransaction } from './db.js';
 import { audit } from './admin.js';
 import { HttpError, badRequest, notFound } from './errors.js';
-import { OFFLINE_AFTER_SECONDS } from './presence.js';
+import { OFFLINE_AFTER_SECONDS, SHUTDOWN_AFTER_LOGOFF_SECONDS } from './presence.js';
 import { istDayBounds } from './timeline.js';
 import { UUID_RE } from './validate.js';
 
@@ -115,13 +115,35 @@ export async function deviceSessions(pool, deviceId, day) {
 export async function deviceEvents(pool, deviceId, day, { limit = 50, offset = 0 } = {}) {
   const [from, to] = istDayBounds(day);
   const { rows } = await pool.query(
-    `SELECT event_id, type, at, payload, COUNT(*) OVER ()::int AS total FROM monitoring.activity_events
-      WHERE device_id = $1 AND at >= $2 AND at < $3
-      ORDER BY at DESC, received_at DESC LIMIT $4 OFFSET $5`,
-    [checkId(deviceId), from, to, Math.min(limit, 200), Math.max(0, offset)]
+    `WITH page AS (
+       SELECT event_id, session_id, type, at, payload, received_at, COUNT(*) OVER ()::int AS total
+         FROM monitoring.activity_events
+        WHERE device_id = $1 AND at >= $2 AND at < $3
+        ORDER BY at DESC, received_at DESC LIMIT $4 OFFSET $5
+     )
+     SELECT p.event_id, p.type, p.at, p.payload, p.total,
+            CASE WHEN p.type = 'sleep' THEN ${FAST_STARTUP_SLEEP('p')}
+                 WHEN p.type = 'resume' THEN COALESCE((
+                   SELECT ${FAST_STARTUP_SLEEP('sl')} FROM monitoring.activity_events sl
+                    WHERE sl.device_id = $1 AND sl.session_id = p.session_id AND sl.type = 'sleep' AND sl.at <= p.at
+                    ORDER BY sl.at DESC LIMIT 1), false)
+                 ELSE false END AS power_off
+       FROM page p
+      ORDER BY p.at DESC, p.received_at DESC`,
+    [checkId(deviceId), from, to, Math.min(limit, 200), Math.max(0, offset), SHUTDOWN_AFTER_LOGOFF_SECONDS]
   );
   return { rows, total: rows[0]?.total ?? 0 };
 }
+
+/**
+ * SQL: is sleep event <t> really a Fast Startup shutdown? Its latest sign-in/sign-out in the same session ($6 s
+ * back at most) is a sign-out. See SHUTDOWN_AFTER_LOGOFF_SECONDS. Needs $1 = device id.
+ */
+const FAST_STARTUP_SLEEP = (t) => `COALESCE((
+  SELECT lo.type = 'logoff' FROM monitoring.activity_events lo
+   WHERE lo.device_id = $1 AND lo.session_id = ${t}.session_id AND lo.type IN ('logon', 'logoff')
+     AND lo.at <= ${t}.at AND lo.at >= ${t}.at - make_interval(secs => $6)
+   ORDER BY lo.at DESC LIMIT 1), false)`;
 
 /** The device's last state changes (from the rebuilt intervals), newest first: [{ at, from, to }]. */
 export async function recentStateChanges(pool, deviceId, limit = 20) {

@@ -1,8 +1,9 @@
 import { NextResponse } from 'next/server';
 
 // Every panel page needs a signed-in admin (Samarveer login, see app/login). Not covered:
-// /api/agent/* (agents authenticate with the enrollment key / device token), /api/health and /login itself.
-export const config = { matcher: ['/((?!api/agent/|api/health|login|_next/static|_next/image|favicon.ico).*)'] };
+// /api/agent/* (agents authenticate with the enrollment key / device token), /api/health, /login itself, and
+// top-level .png files from public/ (logo + icons, needed on the login page). Only root-level: /devices/x.png still needs a session.
+export const config = { matcher: ['/((?!api/agent/|api/health|login|_next/static|_next/image|favicon.ico|[^/]+\\.png$).*)'] };
 
 const COOKIE = 'mon_session';
 const b64urlToBytes = (s) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((s.length + 3) % 4)), (c) => c.charCodeAt(0));

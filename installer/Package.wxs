@@ -1,17 +1,17 @@
 <!--
-  PageUp Monitoring Agent - per-machine MSI.
+  Samarveer Monitoring Agent - per-machine MSI.
 
   Silent install (Intune Win32 app / GPO with a transform / RMM), as SYSTEM or elevated:
-    msiexec /i PageUpMonitoringAgent.msi /qn SERVER=https://monitor.example.com SAMARVEER=https://api.example.com
+    msiexec /i SamarveerMonitoringAgent.msi /qn SERVER=https://monitor.example.com SAMARVEER=https://api.example.com
             ENROLLMENTKEY=<key> EMPLOYEENO=EMP001        (or EMPLOYEEID=<uuid>)
   Upgrade: the same command with the newer MSI (properties optional: the saved config is reused).
-  Uninstall: msiexec /x PageUpMonitoringAgent.msi /qn   (removes the service, files and local data).
+  Uninstall: msiexec /x SamarveerMonitoringAgent.msi /qn   (removes the service, files and local data).
 -->
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
-  <Package Name="PageUp Monitoring Agent" Manufacturer="PageUp" Version="$(var.AgentVersion)"
+  <Package Name="Samarveer Monitoring Agent" Manufacturer="Samarveer" Version="$(var.AgentVersion)"
            UpgradeCode="6F2B9C3E-4D8A-4C61-9E5B-2A7D1C0F8B44" Scope="perMachine" Compressed="yes">
-    <SummaryInformation Description="PageUp Monitoring Agent" />
-    <MajorUpgrade DowngradeErrorMessage="A newer version of PageUp Monitoring Agent is already installed." />
+    <SummaryInformation Description="Samarveer Monitoring Agent" />
+    <MajorUpgrade DowngradeErrorMessage="A newer version of Samarveer Monitoring Agent is already installed." />
     <MediaTemplate EmbedCab="yes" />
 
     <!-- Install-time settings. Secure: may be passed on the command line to a per-machine install.
@@ -30,7 +30,7 @@
 
     <!-- An existing config (re-install / upgrade) means the properties are not needed. -->
     <Property Id="CONFIGFOUND">
-      <DirectorySearch Id="DataDirSearch" Path="[CommonAppDataFolder]PageUp\Monitoring" Depth="0">
+      <DirectorySearch Id="DataDirSearch" Path="[CommonAppDataFolder]Samarveer\Monitoring" Depth="0">
         <FileSearch Name="agent.json" />
       </DirectorySearch>
     </Property>
@@ -40,33 +40,33 @@
             Message="First install needs SERVER and ENROLLMENTKEY on the msiexec command line." />
 
     <StandardDirectory Id="ProgramFiles64Folder">
-      <Directory Id="CompanyFolder" Name="PageUp">
+      <Directory Id="CompanyFolder" Name="Samarveer">
         <Directory Id="INSTALLFOLDER" Name="Monitoring">
 
-          <Component Id="AgentService" Guid="B5E0C2A1-7F3D-4E9B-8C26-1D4A9F7E3B50">
-            <File Id="AgentExe" Source="$(var.DistDir)\PageUp.Monitoring.Agent.exe" KeyPath="yes" />
-            <ServiceInstall Id="AgentServiceInstall" Name="PageUpMonitoringAgent" DisplayName="PageUp Monitoring Agent"
+          <Component Id="AgentService" Guid="09F387C1-6BA7-4569-B40F-BB64AEDC0216">
+            <File Id="AgentExe" Source="$(var.DistDir)\Samarveer.Monitoring.Agent.exe" KeyPath="yes" />
+            <ServiceInstall Id="AgentServiceInstall" Name="SamarveerMonitoringAgent" DisplayName="Samarveer Monitoring Agent"
                             Description="Records working time and activity for the company monitoring system."
                             Type="ownProcess" Start="auto" ErrorControl="normal" Account="LocalSystem" Vital="yes">
               <!-- Native MSI service DACL: SYSTEM/Administrators full; users may only query (no stop/start). -->
               <PermissionEx Sddl="D:(A;;CCLCSWRPWPDTLOCRRC;;;SY)(A;;CCDCLCSWRPWPDTLOCRSDRCWDWO;;;BA)(A;;CCLCSWLORC;;;IU)(A;;CCLCSWLORC;;;SU)(A;;CCLCSWLORC;;;AU)" />
             </ServiceInstall>
-            <ServiceControl Id="AgentServiceControl" Name="PageUpMonitoringAgent" Start="install" Stop="both" Remove="uninstall" Wait="yes" />
+            <ServiceControl Id="AgentServiceControl" Name="SamarveerMonitoringAgent" Start="install" Stop="both" Remove="uninstall" Wait="yes" />
           </Component>
 
-          <Component Id="AgentHelper" Guid="C3A8E4D2-9B1F-4A7C-B65E-8F2D0A1C9E37">
-            <File Id="HelperExe" Source="$(var.DistDir)\PageUp.Monitoring.Helper.exe" KeyPath="yes" />
+          <Component Id="AgentHelper" Guid="24369775-D0DB-48AD-BB9B-54C7BC9744BC">
+            <File Id="HelperExe" Source="$(var.DistDir)\Samarveer.Monitoring.Helper.exe" KeyPath="yes" />
           </Component>
 
-          <Component Id="AgentSetup" Guid="D9F1B7C4-2E6A-4B83-A0D5-7C3E9B2F1A68">
-            <File Id="SetupExe" Source="$(var.DistDir)\PageUp.Monitoring.Setup.exe" KeyPath="yes" />
+          <Component Id="AgentSetup" Guid="5E8C3DFD-D3B2-483B-8EFE-CEE3A205B9B7">
+            <File Id="SetupExe" Source="$(var.DistDir)\Samarveer.Monitoring.Setup.exe" KeyPath="yes" />
           </Component>
 
         </Directory>
       </Directory>
     </StandardDirectory>
 
-    <Feature Id="Main" Title="PageUp Monitoring Agent" Level="1">
+    <Feature Id="Main" Title="Samarveer Monitoring Agent" Level="1">
       <ComponentRef Id="AgentService" />
       <ComponentRef Id="AgentHelper" />
       <ComponentRef Id="AgentSetup" />
@@ -84,7 +84,7 @@
          removed. Return="check": a wrong/missing code fails the uninstall and rolls back. Not run for upgrades. -->
     <CustomAction Id="VerifyUninstall" FileRef="SetupExe" Execute="deferred" Impersonate="no" Return="check" HideTarget="yes"
                   ExeCommand="--verify-uninstall --code &quot;[UNINSTALLKEY]&quot; --server &quot;[SERVER]&quot;" />
-    <!-- Full uninstall (not an upgrade): remove C:\ProgramData\PageUp\Monitoring (config, token, outbox, spool). -->
+    <!-- Full uninstall (not an upgrade): remove C:\ProgramData\Samarveer\Monitoring (config, token, outbox, spool). -->
     <CustomAction Id="RemoveData" FileRef="SetupExe" Execute="deferred" Impersonate="no" Return="ignore" ExeCommand="--remove-data" />
 
     <InstallExecuteSequence>

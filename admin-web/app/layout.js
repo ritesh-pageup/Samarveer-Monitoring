@@ -11,7 +11,7 @@ import './globals.css';
 const inter = Inter({ subsets: ['latin'], variable: '--font-inter', display: 'swap' });
 const mono = JetBrains_Mono({ subsets: ['latin'], variable: '--font-jetbrains', display: 'swap' });
 
-export const metadata = { title: 'Monitoring Admin' };
+export const metadata = { title: 'Samarveer Monitoring', icons: { icon: '/icon.png', apple: '/apple-icon.png' } };
 
 const ROLE = { superadmin: 'HRMS superadmin', admin: 'HRMS admin' };
 

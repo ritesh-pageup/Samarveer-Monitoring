@@ -1,6 +1,6 @@
-using PageUp.Monitoring.Shared;
+using Samarveer.Monitoring.Shared;
 
-namespace PageUp.Monitoring.Helper;
+namespace Samarveer.Monitoring.Helper;
 
 /// <summary>
 /// Plan change C1: connects to the device's KVS channel as MASTER only for a live session (Start) and

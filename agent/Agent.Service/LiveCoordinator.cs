@@ -1,8 +1,8 @@
 using System.Text;
 using System.Text.Json;
-using PageUp.Monitoring.Shared;
+using Samarveer.Monitoring.Shared;
 
-namespace PageUp.Monitoring.Agent;
+namespace Samarveer.Monitoring.Agent;
 
 /// <summary>
 /// Plan change C1: live view is driven only by the heartbeat response. startLive -> the helper connects to
@@ -66,7 +66,7 @@ public sealed class LiveCoordinator(HelperHost helper, DeviceRegistrar registrar
             var r = await helper.StartLiveAsync(Encoding.UTF8.GetBytes(json), _stopping);
             if (r is null || r.Status != HelperProtocol.StatusOk || (r.IdleMilliseconds & HelperProtocol.LiveFlagSignaling) == 0)
             {
-                log.LogWarning("Live session {Session}: helper could not connect (see %TEMP%\\PageUp.Monitoring.Helper.log); will retry on the next heartbeat", sessionId);
+                log.LogWarning("Live session {Session}: helper could not connect (see %TEMP%\\Samarveer.Monitoring.Helper.log); will retry on the next heartbeat", sessionId);
                 return;
             }
             var client = registrar.CreateClient(TimeSpan.FromSeconds(15));

@@ -6,6 +6,7 @@ const STYLES = {
   'Logged out': { bg: 'bg-status-break-bg', text: 'text-status-break-text', dot: 'bg-status-break-text' },
   Asleep: { bg: 'bg-status-asleep-bg', text: 'text-status-asleep-text', dot: 'bg-status-asleep-text' },
   Online: { bg: 'bg-status-online-bg', text: 'text-status-online-text', dot: 'bg-status-online-text' },
+  'Shut down': { bg: 'bg-status-offline-bg', text: 'text-status-offline-text', dot: 'bg-status-offline-text' },
   Offline: { bg: 'bg-status-offline-bg', text: 'text-status-offline-text', dot: 'bg-status-offline-text' },
   Disabled: { bg: 'bg-status-disabled-bg', text: 'text-status-disabled-text', dot: 'bg-status-disabled-text' },
 };

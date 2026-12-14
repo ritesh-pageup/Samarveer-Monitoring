@@ -21,7 +21,7 @@ import { sweepLiveSessions } from './live.js';
  * @returns {{ stop: () => Promise<void> }}
  */
 export function startWorker({ env = process.env, log = console, name = 'worker' } = {}) {
-  const LOCK_SQL = `SELECT pg_try_advisory_lock(hashtext('pageup-monitoring-worker')) AS ok`;
+  const LOCK_SQL = `SELECT pg_try_advisory_lock(hashtext('samarveer-monitoring-worker')) AS ok`;
   const RETRY_MS = 30000;
   let stopped = false;
   let lockClient = null;

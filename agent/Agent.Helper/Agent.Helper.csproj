@@ -2,7 +2,7 @@
   <PropertyGroup>
     <!-- WinExe: no console window ever appears in the user's session. -->
     <OutputType>WinExe</OutputType>
-    <AssemblyName>PageUp.Monitoring.Helper</AssemblyName>
+    <AssemblyName>Samarveer.Monitoring.Helper</AssemblyName>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <!-- WinForms only for the small "screen is being viewed" notice during live view. -->

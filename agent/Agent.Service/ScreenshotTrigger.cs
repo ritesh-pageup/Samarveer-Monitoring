@@ -1,4 +1,4 @@
-namespace PageUp.Monitoring.Agent;
+namespace Samarveer.Monitoring.Agent;
 
 /// <summary>
 /// "Request screenshot" from the panel (heartbeat captureNow): wakes the ScreenshotWorker so it captures at once

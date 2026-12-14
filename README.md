@@ -57,7 +57,7 @@ DB because liveness must be current.
 Agent.Service (Session 0, SYSTEM)                         Agent.Helper (user session, as the user)
   timer every SCREENSHOT_INTERVAL_SECONDS ──named pipe──►   input desktop == "Default"? (not locked/UAC)
   ◄── JPEG (≤1280 px per monitor, q70) ────────────────     GDI capture of all monitors, scale, encode
-  spool to C:\ProgramData\PageUp\Monitoring\spool   (survives offline/restart; dropped after 23 h)
+  spool to C:\ProgramData\Samarveer\Monitoring\spool   (survives offline/restart; dropped after 23 h)
   POST /api/agent/screenshots/presign ──► admin-web: key = <deviceId>/<date>/<time>_<id>.jpg, 5-min PUT URL
   PUT jpeg ──────────────────────────────► S3 (private)
   outbox 'screenshot' event ─► /api/agent/events ─► SQS ─► consumer writes monitoring.screenshots
@@ -200,10 +200,10 @@ admin browser ──POST /api/live/start──► admin-web (session "requested"
     10.0.4, with VBR rate control, a `1/fps` timebase and real-time settings.
   - The package's own encoder ignores the bitrate (it resets the config after setting it, and gives every
     frame the same timestamp), and it was built against an older codec enum.
-  - The helper runs a VP8 encode/decode self-test at start (`PageUp.Monitoring.Helper.exe --self-test`) and
+  - The helper runs a VP8 encode/decode self-test at start (`Samarveer.Monitoring.Helper.exe --self-test`) and
     disables live view, with a log line, if it ever fails.
   - SIPSorcery is BSD-3 with an added clause restricting use in Israel/Occupied Territories.
-- **Diagnostics:** the helper logs to `%TEMP%\PageUp.Monitoring.Helper.log`. Dev-only tools:
+- **Diagnostics:** the helper logs to `%TEMP%\Samarveer.Monitoring.Helper.log`. Dev-only tools:
   `agent/tools/LiveViewerProbe` (headless viewer, `--relay`) and the helper's `--live-test <config>` mode.
 
 ## Installer, signing and hardening (Phase 7)
@@ -212,13 +212,13 @@ admin browser ──POST /api/live/start──► admin-web (session "requested"
   `powershell -ExecutionPolicy Bypass -File agent\build-release.ps1 -CertThumbprint <thumb>` (or `-PfxPath`).
   - It publishes the three exes, signs them, builds the MSI from the signed exes, signs the MSI, and verifies
     each signature.
-  - Output: `dist\PageUpMonitoringAgent-<version>.msi`.
+  - Output: `dist\SamarveerMonitoringAgent-<version>.msi`.
   - Signing uses `signtool`, SHA-256, with an RFC 3161 timestamp.
   - For testing, `dev\new-test-codesign-cert.ps1` creates a self-signed certificate (reported as "not trusted";
     production needs an OV/EV certificate or Azure Trusted Signing).
 - **MSI (WiX v5.0.2, `installer/`):** only native Windows Installer features, so no WiX code ships in it.
   - **Silent install:**
-    `msiexec /i PageUpMonitoringAgent-<ver>.msi /qn SERVER=… ENROLLMENTKEY=…`. The PC registers *unassigned*; an admin
+    `msiexec /i SamarveerMonitoringAgent-<ver>.msi /qn SERVER=… ENROLLMENTKEY=…`. The PC registers *unassigned*; an admin
     assigns its employee in the panel (Devices). Until then: status and activity only, no screenshots or live view.
     (or `EMPLOYEEID`).
   - **Service:** installed by the MSI (LocalSystem, auto-start). Its DACL lets users only query it. Recovery
@@ -226,7 +226,7 @@ admin browser ──POST /api/live/start──► admin-web (session "requested"
   - **Registration:** our signed `Setup.exe --register-only` runs as SYSTEM before the service starts. A
     failure rolls the install back. The enrollment key is hidden from MSI logs.
   - **Upgrade:** the same command with a newer MSI; the properties are optional because the saved config is reused.
-  - **Uninstall:** `msiexec /x … /qn` removes the service, the files and `C:\ProgramData\PageUp\Monitoring`.
+  - **Uninstall:** `msiexec /x … /qn` removes the service, the files and `C:\ProgramData\Samarveer\Monitoring`.
   - **Intune:** deploy as a **Win32 app** (LOB apps allow only one argument). See `PILOT.md`.
 - **On the PC:**
   - **Tray icon:** green while monitored, red during live view. *About monitoring* explains what is
@@ -274,8 +274,8 @@ Agent, without installing the service (no admin needed):
 
 ```powershell
 dotnet build agent\Monitoring.Agent.sln
-PageUp.Monitoring.Setup.exe --server http://localhost:3100 --enrollment-key <key> --no-service --data-dir C:\temp\mon
-PageUp.Monitoring.Agent.exe --DataDir=C:\temp\mon            # Ctrl+C = clean stop
+Samarveer.Monitoring.Setup.exe --server http://localhost:3100 --enrollment-key <key> --no-service --data-dir C:\temp\mon
+Samarveer.Monitoring.Agent.exe --DataDir=C:\temp\mon            # Ctrl+C = clean stop
 ```
 
 ## Admin panel UI
@@ -304,7 +304,7 @@ npm run migrate:prod         # applies the pending files (each file in its own t
 - The runner refuses a database without `public.employees`, and it never prints the connection string.
 
 The admin-web image can run the same thing as a one-off task:
-`docker run --rm --env-file … pageup-monitoring-web node scripts/migrate.mjs --check` (or `--yes` to apply).
+`docker run --rm --env-file … samarveer-monitoring-web node scripts/migrate.mjs --check` (or `--yes` to apply).
 
 ### 2. AWS (SQS + S3 + IAM, with SAM)
 
@@ -318,8 +318,8 @@ put each one in that server's env only. The `infra\*-setup.ps1` scripts still wo
 Build from the `Monitoring` folder, because both images need `server-core`:
 
 ```powershell
-docker build -f admin-web/Dockerfile -t pageup-monitoring-web .
-docker build -f consumer/Dockerfile  -t pageup-monitoring-consumer .
+docker build -f admin-web/Dockerfile -t samarveer-monitoring-web .
+docker build -f consumer/Dockerfile  -t samarveer-monitoring-consumer .
 ```
 
 **Single deployment (default): admin-web also runs the background worker**
@@ -353,9 +353,9 @@ docker build -f consumer/Dockerfile  -t pageup-monitoring-consumer .
   CNAME/TXT records to create.
 - Run it again to deploy a new version: it builds a new image tag and restarts.
 - **Registry pull:** `-RegistryAuth Identity` (default) gives the app's managed identity AcrPull, which needs an
-  Owner once. `-RegistryAuth Token` uses a registry token that can only pull `pageup-monitoring-web`, which a
+  Owner once. `-RegistryAuth Token` uses a registry token that can only pull `samarveer-monitoring-web`, which a
   Contributor can set up. Production uses Token:
-  `deploy\azure-appservice.ps1 -ResourceGroup samarveer-auto-parts -AppName pageup-monitoring -Registry sapbackend -RegistryAuth Token`
+  `deploy\azure-appservice.ps1 -ResourceGroup samarveer-auto-parts -AppName samarveer-monitoring -Registry sapbackend -RegistryAuth Token`
 
 **Optional: separate consumer** (`consumer/Dockerfile`, env `consumer/.env.production.example`)
 - Runs the same worker in its own container, with no inbound port.
@@ -390,14 +390,14 @@ The signed MSI: `agent\build-release.ps1 -CertThumbprint <thumb>`. See PILOT.md 
 By hand: `agent\publish.ps1` → `dist\agent\`, then on each PC, as Administrator:
 
 ```powershell
-PageUp.Monitoring.Setup.exe --server https://monitor.example.com --enrollment-key <key>
+Samarveer.Monitoring.Setup.exe --server https://monitor.example.com --enrollment-key <key>
 # silent / mass deploy:
-PageUp.Monitoring.Setup.exe ... --yes          # then assign the PC in the panel (Devices)
-PageUp.Monitoring.Setup.exe --status | --uninstall
+Samarveer.Monitoring.Setup.exe ... --yes          # then assign the PC in the panel (Devices)
+Samarveer.Monitoring.Setup.exe --status | --uninstall
 ```
 
-This installs `PageUpMonitoringAgent` (LocalSystem, auto-start, restart on failure). Config and outbox are in
-`C:\ProgramData\PageUp\Monitoring` (SYSTEM/Administrators only). The token and enrollment key are DPAPI-protected.
+This installs `SamarveerMonitoringAgent` (LocalSystem, auto-start, restart on failure). Config and outbox are in
+`C:\ProgramData\Samarveer\Monitoring` (SYSTEM/Administrators only). The token and enrollment key are DPAPI-protected.
 
 ## Behaviour notes
 

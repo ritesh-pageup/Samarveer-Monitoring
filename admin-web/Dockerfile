@@ -1,8 +1,8 @@
 # syntax=docker/dockerfile:1
 # Admin panel + agent API (Next.js standalone server). Build from the Monitoring folder:
-#   docker build -f admin-web/Dockerfile -t pageup-monitoring-web .
+#   docker build -f admin-web/Dockerfile -t samarveer-monitoring-web .
 # Run (configuration only through environment variables, see admin-web/.env.production.example):
-#   docker run -p 3100:3100 --env-file admin-web/.env.production.local pageup-monitoring-web
+#   docker run -p 3100:3100 --env-file admin-web/.env.production.local samarveer-monitoring-web
 
 FROM node:22-bookworm-slim AS deps
 WORKDIR /app
@@ -31,6 +31,7 @@ ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 PORT=3100 HOSTNAME=0.0.0.0
 # Standalone output keeps the folder layout relative to outputFileTracingRoot (the Monitoring folder).
 COPY --from=build --chown=node:node /app/admin-web/.next/standalone ./
 COPY --from=build --chown=node:node /app/admin-web/.next/static ./admin-web/.next/static
+COPY --from=build --chown=node:node /app/admin-web/public ./admin-web/public
 # Migrations + runner, so the same image can run: docker run ... node scripts/migrate.mjs --check
 COPY --from=build --chown=node:node /app/admin-web/db ./admin-web/db
 COPY --from=build --chown=node:node /app/admin-web/scripts/migrate.mjs ./admin-web/scripts/migrate.mjs

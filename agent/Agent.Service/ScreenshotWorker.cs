@@ -1,4 +1,4 @@
-namespace PageUp.Monitoring.Agent;
+namespace Samarveer.Monitoring.Agent;
 
 /// <summary>
 /// Every ScreenshotIntervalSeconds (server setting, default 2 min, floor 1 min) asks the helper for a

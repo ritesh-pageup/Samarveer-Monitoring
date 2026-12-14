@@ -1,7 +1,7 @@
 <#
 .SYNOPSIS
   Release build: publish the agent exes, sign them, build the MSI (WiX v5) from the signed exes, sign the MSI,
-  verify every signature. Output: dist\agent\*.exe and dist\PageUpMonitoringAgent-<version>.msi
+  verify every signature. Output: dist\agent\*.exe and dist\SamarveerMonitoringAgent-<version>.msi
 
 .EXAMPLE
   powershell -ExecutionPolicy Bypass -File agent\build-release.ps1 -CertThumbprint <thumbprint>   # cert in CurrentUser\My or LocalMachine\My
@@ -34,7 +34,7 @@ if ($PfxPath) { $pfxPassword = Read-Host -AsSecureString "Password for $PfxPath"
 function Sign-Files([string[]]$Files) {
   if ($SkipSign) { return }
   $signtool = Find-SignTool
-  $signArgs = @('sign', '/fd', 'SHA256', '/tr', $TimestampUrl, '/td', 'SHA256', '/d', 'PageUp Monitoring Agent')
+  $signArgs = @('sign', '/fd', 'SHA256', '/tr', $TimestampUrl, '/td', 'SHA256', '/d', 'Samarveer Monitoring Agent')
   if ($CertThumbprint) { $signArgs += @('/sha1', $CertThumbprint) }
   else {
     $plain = [Runtime.InteropServices.Marshal]::PtrToStringBSTR([Runtime.InteropServices.Marshal]::SecureStringToBSTR($pfxPassword))
@@ -55,8 +55,8 @@ Write-Host "== Building MSI" -ForegroundColor Cyan
 $wixproj = Join-Path $root 'installer\Monitoring.Installer.wixproj'
 dotnet build $wixproj -c Release -nologo -v q "-p:AgentVersion=$version" "-p:DistDir=$(Join-Path $dist 'agent')"
 if ($LASTEXITCODE) { throw 'MSI build failed' }
-$msi = Join-Path $dist "PageUpMonitoringAgent-$version.msi"
-Copy-Item (Join-Path $root 'installer\bin\Release\PageUpMonitoringAgent.msi') $msi -Force
+$msi = Join-Path $dist "SamarveerMonitoringAgent-$version.msi"
+Copy-Item (Join-Path $root 'installer\bin\Release\SamarveerMonitoringAgent.msi') $msi -Force
 
 Write-Host "== Signing MSI" -ForegroundColor Cyan
 Sign-Files @($msi)

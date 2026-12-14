@@ -1,7 +1,7 @@
 using System.Runtime.InteropServices;
-using PageUp.Monitoring.Shared;
+using Samarveer.Monitoring.Shared;
 
-namespace PageUp.Monitoring.Helper;
+namespace Samarveer.Monitoring.Helper;
 
 /// <summary>
 /// Time since the last keyboard/mouse input in THIS session (GetLastInputInfo only works inside the user's

@@ -2,12 +2,12 @@
 version = 0.1
 
 [default.global.parameters]
-stack_name = "pageup-monitoring"
+stack_name = "samarveer-monitoring"
 region = "ap-south-1"
 
 [default.deploy.parameters]
 capabilities = "CAPABILITY_NAMED_IAM"
 confirm_changeset = true
 resolve_s3 = false
-parameter_overrides = "QueueName=\"monitoring-events\" KvsChannelPrefix=\"monitoring\" CreateIamUsers=\"true\" WorkerInAdminWeb=\"true\""
-tags = "app=\"pageup-monitoring\""
+parameter_overrides = "QueueName=\"samarveer-monitoring-events\" KvsChannelPrefix=\"monitoring\" CreateIamUsers=\"true\" WorkerInAdminWeb=\"true\""
+tags = "app=\"samarveer-monitoring\""

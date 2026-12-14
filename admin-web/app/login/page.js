@@ -1,5 +1,6 @@
+import Image from 'next/image';
 import { redirect } from 'next/navigation';
-import { AlertCircle, Monitor } from 'lucide-react';
+import { AlertCircle } from 'lucide-react';
 import { PasswordInput, SubmitButton } from './fields';
 import { audit } from '@monitoring/core';
 import { pool } from '@/lib/server';
@@ -7,7 +8,7 @@ import { verifySamarveerLogin } from '@/lib/samarveer';
 import { clientIp, getAdmin, startSession } from '@/lib/session';
 
 export const dynamic = 'force-dynamic';
-export const metadata = { title: 'Sign in · Monitoring Admin' };
+export const metadata = { title: 'Sign in · Samarveer Monitoring' };
 
 // Simple in-memory brake on password guessing: 10 failed tries per IP + username per 15 minutes.
 const attempts = (globalThis.__monLoginAttempts ??= new Map());
@@ -52,8 +53,8 @@ export default async function LoginPage({ searchParams }) {
     <main className="flex-1 flex items-center justify-center p-base">
       <form action={login} className="w-full max-w-[400px] bg-light-surface border border-light-border rounded-lg shadow-[0_12px_32px_rgba(16,24,40,0.08)] p-xl flex flex-col gap-base">
         <div className="flex items-center gap-sm">
-          <span className="w-xl h-xl rounded-sm bg-light-primary text-light-on-primary inline-flex items-center justify-center"><Monitor className="w-base h-base" aria-hidden="true" /></span>
-          <span className="font-title text-title-md text-light-text">Monitoring</span>
+          <Image src="/logo.png" alt="" width={32} height={32} priority className="w-2xl h-2xl object-contain" />
+          <span className="font-title text-title-md text-light-text">Samarveer Monitoring</span>
         </div>
         <div>
           <h1 className="font-display text-display-lg-mobile text-light-text">Sign in</h1>

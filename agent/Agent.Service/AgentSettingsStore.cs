@@ -1,6 +1,6 @@
-using PageUp.Monitoring.Shared;
+using Samarveer.Monitoring.Shared;
 
-namespace PageUp.Monitoring.Agent;
+namespace Samarveer.Monitoring.Agent;
 
 /// <summary>Latest settings from the server (refreshed by every heartbeat). Defaults until the first one.</summary>
 public sealed class AgentSettingsStore(ILogger<AgentSettingsStore> log)

@@ -1,4 +1,4 @@
-namespace PageUp.Monitoring.Shared;
+namespace Samarveer.Monitoring.Shared;
 
 /// <summary>Event wire format; must match server-core/src/events.js.</summary>
 public sealed record AgentEvent(Guid EventId, string Type, DateTimeOffset At, Guid SessionId, Dictionary<string, object?>? Data = null);

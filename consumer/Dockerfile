@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 # Events consumer + sweepers (one instance). Build from the Monitoring folder:
-#   docker build -f consumer/Dockerfile -t pageup-monitoring-consumer .
-#   docker run --env-file consumer/.env.production.local pageup-monitoring-consumer
+#   docker build -f consumer/Dockerfile -t samarveer-monitoring-consumer .
+#   docker run --env-file consumer/.env.production.local samarveer-monitoring-consumer
 
 FROM node:22-bookworm-slim AS deps
 WORKDIR /app

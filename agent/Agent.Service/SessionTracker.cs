@@ -1,7 +1,7 @@
 using System.Text.Json;
-using PageUp.Monitoring.Shared;
+using Samarveer.Monitoring.Shared;
 
-namespace PageUp.Monitoring.Agent;
+namespace Samarveer.Monitoring.Agent;
 
 /// <summary>
 /// Owns the current session (one per service start, i.e. per boot) and turns signals into outbox events.

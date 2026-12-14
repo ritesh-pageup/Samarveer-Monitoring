@@ -6,7 +6,7 @@
   Production: use a real OV/EV code-signing certificate or Azure Trusted Signing.
 #>
 $ErrorActionPreference = 'Stop'
-$subject = 'CN=PageUp Monitoring (TEST SIGNING - not for production)'
+$subject = 'CN=Samarveer Monitoring (TEST SIGNING - not for production)'
 $cert = Get-ChildItem Cert:\CurrentUser\My | Where-Object { $_.Subject -eq $subject -and $_.NotAfter -gt (Get-Date).AddDays(30) } | Select-Object -First 1
 if (-not $cert) {
   $cert = New-SelfSignedCertificate -Type CodeSigningCert -Subject $subject -CertStoreLocation Cert:\CurrentUser\My `

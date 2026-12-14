@@ -3,7 +3,7 @@ using SIPSorceryMedia.Abstractions;
 using SIPSorceryMedia.Encoders.Codecs;
 using vpxmd;
 
-namespace PageUp.Monitoring.Helper;
+namespace Samarveer.Monitoring.Helper;
 
 /// <summary>
 /// VP8 encoder on libvpx (vpxmd.dll and the generated "vpxmd" bindings shipped in SIPSorceryMedia.Encoders),

@@ -1,6 +1,6 @@
-using PageUp.Monitoring.Shared;
+using Samarveer.Monitoring.Shared;
 
-namespace PageUp.Monitoring.Agent;
+namespace Samarveer.Monitoring.Agent;
 
 /// <summary>
 /// Uploads spooled screenshots oldest-first: presign → PUT to S3 → queue the 'screenshot' event in the

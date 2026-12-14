@@ -3,7 +3,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
-namespace PageUp.Monitoring.Shared;
+namespace Samarveer.Monitoring.Shared;
 
 /// <summary>
 /// Written by Agent.Setup at install time, read by the service. Secrets (device token, enrollment key) are
@@ -37,7 +37,7 @@ public sealed class AgentConfig
     }
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { WriteIndented = true };
-    private static readonly byte[] Entropy = Encoding.UTF8.GetBytes("PageUp.Monitoring.v1");
+    private static readonly byte[] Entropy = Encoding.UTF8.GetBytes("Samarveer.Monitoring.v1");
 
     public static AgentConfig? Load(string? path = null)
     {

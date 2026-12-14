@@ -1,8 +1,9 @@
 'use client';
+import Image from 'next/image';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, useTransition } from 'react';
-import { Bell, ChevronDown, History, LogOut, Menu, Monitor, X } from 'lucide-react';
+import { Bell, ChevronDown, History, LogOut, Menu, X } from 'lucide-react';
 import { acknowledgeAlertAction, logoutAction } from '@/app/actions';
 import { toast } from './Toaster';
 
@@ -52,10 +53,8 @@ export default function TopNav({ admin, alerts, liveDeviceId }) {
               {mobileMenuOpen ? <X className="w-lg h-lg" aria-hidden="true" /> : <Menu className="w-lg h-lg" aria-hidden="true" />}
             </button>
             <Link href="/" className="flex items-center gap-sm rounded whitespace-nowrap shrink-0">
-              <span className="w-xl h-xl rounded-sm bg-light-primary text-light-on-primary inline-flex items-center justify-center">
-                <Monitor className="w-base h-base" aria-hidden="true" />
-              </span>
-              <span className="font-title text-title-md text-light-text">Monitoring</span>
+              <Image src="/logo.png" alt="" width={24} height={24} priority className="w-xl h-xl object-contain" />
+              <span className="font-title text-title-md text-light-text">Samarveer Monitoring</span>
             </Link>
           </div>
           <nav aria-label="Primary navigation" className="hidden md:flex items-center gap-xs h-full">

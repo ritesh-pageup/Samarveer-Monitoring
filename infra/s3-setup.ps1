@@ -3,8 +3,8 @@
   Phase 2: creates the private screenshot bucket (Windows PowerShell version of s3-setup.sh).
 
 .EXAMPLE
-  powershell -ExecutionPolicy Bypass -File infra\s3-setup.ps1 -Bucket pageup-monitoring-screenshots
-  powershell -ExecutionPolicy Bypass -File infra\s3-setup.ps1 -Bucket pageup-monitoring-screenshots -Region ap-south-1 -Profile myprofile
+  powershell -ExecutionPolicy Bypass -File infra\s3-setup.ps1 -Bucket samarveer-monitoring-screenshots
+  powershell -ExecutionPolicy Bypass -File infra\s3-setup.ps1 -Bucket samarveer-monitoring-screenshots -Region ap-south-1 -Profile myprofile
 
 .NOTES
   Needs the AWS CLI v2 and credentials allowed to create buckets (run "aws configure" first).

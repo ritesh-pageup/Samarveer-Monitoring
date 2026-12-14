@@ -4,7 +4,7 @@
   Writes results to .devrun\phase7\results.txt. Coordinates with the (non-elevated) test driver through
   flag files in .devrun\phase7: installed.flag -> (driver tests) -> proceed.flag -> kill/lock/uninstall -> done.flag.
 
-.PARAMETER Msi       Signed MSI to test (default: newest dist\PageUpMonitoringAgent-*.msi)
+.PARAMETER Msi       Signed MSI to test (default: newest dist\SamarveerMonitoringAgent-*.msi)
 .PARAMETER KeepInstalled  Skip the uninstall step at the end.
 #>
 param([string]$Msi, [switch]$KeepInstalled, [string]$EmployeeNo = 'SAMARVEER/002', [switch]$WaitForDriver)
@@ -35,10 +35,10 @@ function WaitFlag([string]$name, [int]$seconds) { $f = Join-Path $out $name; $t 
 $isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 Check 'running elevated' $isAdmin
 if (-not $isAdmin) { exit 1 }
-if (-not $Msi) { $Msi = Get-ChildItem (Join-Path $root 'dist') -Filter 'PageUpMonitoringAgent-*.msi' | Sort-Object LastWriteTime | Select-Object -Last 1 -ExpandProperty FullName }
-$svcName = 'PageUpMonitoringAgent'
-$installDir = Join-Path $env:ProgramFiles 'PageUp\Monitoring'
-$dataDir = Join-Path $env:ProgramData 'PageUp\Monitoring'
+if (-not $Msi) { $Msi = Get-ChildItem (Join-Path $root 'dist') -Filter 'SamarveerMonitoringAgent-*.msi' | Sort-Object LastWriteTime | Select-Object -Last 1 -ExpandProperty FullName }
+$svcName = 'SamarveerMonitoringAgent'
+$installDir = Join-Path $env:ProgramFiles 'Samarveer\Monitoring'
+$dataDir = Join-Path $env:ProgramData 'Samarveer\Monitoring'
 $sig = Get-AuthenticodeSignature $Msi
 Log "MSI: $Msi (signer: $($sig.SignerCertificate.Subject))"
 
@@ -77,7 +77,7 @@ foreach ($f in Get-ChildItem $installDir -Filter *.exe) { $s = Get-AuthenticodeS
 
 # helper started by the service in the user's session, as the user
 $helper = $null
-for ($i = 0; $i -lt 30 -and -not $helper; $i++) { $helper = Get-CimInstance Win32_Process -Filter "Name='PageUp.Monitoring.Helper.exe'" | Where-Object { $_.ExecutablePath -like "$installDir*" } | Select-Object -First 1; if (-not $helper) { Start-Sleep 2 } }
+for ($i = 0; $i -lt 30 -and -not $helper; $i++) { $helper = Get-CimInstance Win32_Process -Filter "Name='Samarveer.Monitoring.Helper.exe'" | Where-Object { $_.ExecutablePath -like "$installDir*" } | Select-Object -First 1; if (-not $helper) { Start-Sleep 2 } }
 if ($helper) {
   $owner = Invoke-CimMethod -InputObject $helper -MethodName GetOwner
   Check 'helper running in the user session (not session 0)' ($helper.SessionId -ne 0) "session $($helper.SessionId), user $($owner.Domain)\$($owner.User)"
@@ -98,18 +98,18 @@ $restarted = $false; $after = 0
 for ($i = 0; $i -lt 20; $i++) { Start-Sleep 1; $s = Get-CimInstance Win32_Service -Filter "Name='$svcName'"; if ($s.State -eq 'Running' -and $s.ProcessId -ne $before -and $s.ProcessId -ne 0) { $restarted = $true; $after = $s.ProcessId; $secs = $i + 1; break } }
 Check 'service restarts after being killed' $restarted "pid $before -> $after after ~$secs s"
 # helper killed by the user -> watchdog relaunches it
-$h = Get-CimInstance Win32_Process -Filter "Name='PageUp.Monitoring.Helper.exe'" | Where-Object { $_.ExecutablePath -like "$installDir*" } | Select-Object -First 1
+$h = Get-CimInstance Win32_Process -Filter "Name='Samarveer.Monitoring.Helper.exe'" | Where-Object { $_.ExecutablePath -like "$installDir*" } | Select-Object -First 1
 if ($h) {
   Stop-Process -Id $h.ProcessId -Force
   $back = $null
-  for ($i = 0; $i -lt 30 -and -not $back; $i++) { Start-Sleep 1; $back = Get-CimInstance Win32_Process -Filter "Name='PageUp.Monitoring.Helper.exe'" | Where-Object { $_.ExecutablePath -like "$installDir*" -and $_.ProcessId -ne $h.ProcessId } | Select-Object -First 1 }
+  for ($i = 0; $i -lt 30 -and -not $back; $i++) { Start-Sleep 1; $back = Get-CimInstance Win32_Process -Filter "Name='Samarveer.Monitoring.Helper.exe'" | Where-Object { $_.ExecutablePath -like "$installDir*" -and $_.ProcessId -ne $h.ProcessId } | Select-Object -First 1 }
   Check 'helper relaunched after being killed' ($null -ne $back) "pid $($h.ProcessId) -> $($back.ProcessId)"
 }
 
 # --- 5. lock / unlock (needs the person at the PC) -------------------------------------------------
 Add-Type -AssemblyName System.Windows.Forms
 $lockStart = Get-Date
-$r = [System.Windows.Forms.MessageBox]::Show("Phase 7 test: please lock this PC now (Win+L), wait about 15 seconds, sign back in, then click OK.`n`nClick Cancel to skip this step.", 'PageUp Monitoring - service test', 'OKCancel', 'Information')
+$r = [System.Windows.Forms.MessageBox]::Show("Phase 7 test: please lock this PC now (Win+L), wait about 15 seconds, sign back in, then click OK.`n`nClick Cancel to skip this step.", 'Samarveer Monitoring - service test', 'OKCancel', 'Information')
 Log "lock test window: $($lockStart.ToString('o')) .. $((Get-Date).ToString('o')) answer=$r"
 if ($r -eq 'OK') {
   # The service records lock/unlock; give the events a moment to be sent, then show them from the local outbox/server.
@@ -127,7 +127,7 @@ if (-not $KeepInstalled) {
   Check 'service removed' ($null -eq (Get-Service $svcName -ErrorAction SilentlyContinue))
   Check 'Program Files folder removed' (-not (Test-Path $installDir))
   Check 'ProgramData folder removed' (-not (Test-Path $dataDir))
-  Check 'no helper left running' ($null -eq (Get-CimInstance Win32_Process -Filter "Name='PageUp.Monitoring.Helper.exe'" | Where-Object { $_.ExecutablePath -like "$installDir*" }))
+  Check 'no helper left running' ($null -eq (Get-CimInstance Win32_Process -Filter "Name='Samarveer.Monitoring.Helper.exe'" | Where-Object { $_.ExecutablePath -like "$installDir*" }))
 }
 Log 'DONE'
 Set-Content (Join-Path $out 'done.flag') (Get-Date -Format o)

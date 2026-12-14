@@ -1,6 +1,6 @@
-using PageUp.Monitoring.Shared;
+using Samarveer.Monitoring.Shared;
 
-namespace PageUp.Monitoring.Agent;
+namespace Samarveer.Monitoring.Agent;
 
 /// <summary>
 /// Edge-triggered idle detection. Every few seconds asks the helper how long ago the last keyboard/mouse

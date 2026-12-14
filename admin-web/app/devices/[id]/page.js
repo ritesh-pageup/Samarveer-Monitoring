@@ -30,14 +30,18 @@ function eventView(e, fallbackUser) {
     unlock: ['Unlocked', 'working', '—'],
     logon: ['Signed in', 'working', '—'],
     logoff: ['Signed out', 'break', '—'],
-    sleep: ['Asleep', 'break', '—'],
-    resume: ['Resumed', 'working', '—'],
+    // power_off: Windows Fast Startup "shut down" (sign-out, then hibernate); see SHUTDOWN_AFTER_LOGOFF_SECONDS.
+    sleep: e.power_off ? ['Shut down', 'break', 'Windows Fast Startup'] : ['Asleep', 'break', '—'],
+    resume: e.power_off ? ['Started up', 'working', '—'] : ['Resumed', 'working', '—'],
     idle: ['Idle started', 'idle', p.thresholdSeconds ? `${Math.round(p.thresholdSeconds / 60)} min no input` : '—'],
     active: ['Became active', 'working', p.idleSeconds ? `after ${dur(p.idleSeconds)} idle` : '—'],
     screenshot: ['Screenshot', 'default', p.width ? `${p.width}×${p.height}` : '—'],
   };
   const [event, tone, details] = map[e.type] ?? [e.type, 'default', '—'];
-  return { id: e.event_id, time: fmtTimeSec(e.at), event, tone, details, windowsUser: user || '—' };
+  // Row highlight: the PC going off (shutdown) and the start of work (session start, sign-in, power-on).
+  const highlight = (e.type === 'sleep' && e.power_off) || (e.type === 'session_end' && p.reason === 'shutdown') ? 'off'
+    : e.type === 'session_start' || e.type === 'logon' || (e.type === 'resume' && e.power_off) ? 'on' : null;
+  return { id: e.event_id, time: fmtTimeSec(e.at), event, tone, details, windowsUser: user || '—', highlight };
 }
 
 async function activityData(id, day, today, eventsPage, nowMs, windowsUser) {

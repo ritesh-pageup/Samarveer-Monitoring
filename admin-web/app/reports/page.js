@@ -16,6 +16,12 @@ export default async function ReportsPage({ searchParams }) {
   const sp = await searchParams;
   const params = { report: 'working-hours', period: 'week', status: 'active', ...reportParams((k) => (Array.isArray(sp[k]) ? sp[k][0] : sp[k])) };
   const today = todayIst();
+  // A Custom range with a date missing (old link, hand-edited URL): fill it from the week of the anchor date, up to today.
+  if (params.period === 'range' && (!params.from || !params.to)) {
+    const week = resolvePeriod({ period: 'week', date: params.date }, today);
+    params.from ??= week.from;
+    params.to ??= week.to > today ? today : week.to;
+  }
   const opts = await reportFilterOptions(pool);
 
   let spec = null;

@@ -4,11 +4,11 @@ using System.Text.Json;
 using System.Security.AccessControl;
 using System.Security.Principal;
 using System.ServiceProcess;
-using PageUp.Monitoring.Shared;
+using Samarveer.Monitoring.Shared;
 
-// PageUp.Monitoring.Setup.exe — install-time employee mapping + service install.
+// Samarveer.Monitoring.Setup.exe — install-time employee mapping + service install.
 //
-//   Interactive:  PageUp.Monitoring.Setup.exe --server https://monitor.example.com --enrollment-key KEY
+//   Interactive:  Samarveer.Monitoring.Setup.exe --server https://monitor.example.com --enrollment-key KEY
 //   Silent (GPO/Intune/RMM):  ... --yes
 //   The PC registers unassigned; an admin assigns its employee in the panel (Devices).
 //   Re-run with no flags to upgrade / repair (reuses the saved server and key, keeps the registration).
@@ -17,16 +17,16 @@ using PageUp.Monitoring.Shared;
 //   --no-service  register + write config only (dev: run the agent as a console app instead)
 //   --data-dir <dir>  with --no-service: write config there instead of ProgramData (dev/testing; no admin needed)
 //   --register-only   register + write the locked-down config, no file copy / service install (used by the MSI)
-//   --remove-data     delete C:\ProgramData\PageUp\Monitoring (used by the MSI on uninstall)
+//   --remove-data     delete C:\ProgramData\Samarveer\Monitoring (used by the MSI on uninstall)
 //   --configure-service  set recovery actions + service DACL on the installed service (used by the MSI)
 
 return await Setup.RunAsync(args);
 
 internal static class Setup
 {
-    // Event Viewer: Windows Logs > Application, source "PageUp Monitoring Setup". Under msiexec this is the only
+    // Event Viewer: Windows Logs > Application, source "Samarveer Monitoring Setup". Under msiexec this is the only
     // place the real reason of a failed registration survives (the MSI log only says "Error 1722").
-    private const string EventSource = "PageUp Monitoring Setup";
+    private const string EventSource = "Samarveer Monitoring Setup";
     private static string _context = "";
 
     public static async Task<int> RunAsync(string[] args)
@@ -50,7 +50,7 @@ internal static class Setup
             if (opt.Has("remove-data"))
             {
                 TryDelete(AgentPaths.DataDir);
-                // ...and the empty company folder (C:\ProgramData\PageUp), so an uninstall leaves nothing behind.
+                // ...and the empty company folder (C:\ProgramData\Samarveer), so an uninstall leaves nothing behind.
                 var parent = Path.GetDirectoryName(AgentPaths.DataDir)!;
                 try { if (Directory.Exists(parent) && !Directory.EnumerateFileSystemEntries(parent).Any()) Directory.Delete(parent); } catch (IOException) { }
                 return 0;
@@ -360,9 +360,9 @@ internal static class Setup
     }
 
     private static void PrintUsage() => Console.WriteLine("""
-        PageUp.Monitoring.Setup.exe --server <monitoring url> --enrollment-key <key> [--yes] [--no-service]
-        PageUp.Monitoring.Setup.exe --status
-        PageUp.Monitoring.Setup.exe --uninstall --code <one-time uninstall code from the panel>
+        Samarveer.Monitoring.Setup.exe --server <monitoring url> --enrollment-key <key> [--yes] [--no-service]
+        Samarveer.Monitoring.Setup.exe --status
+        Samarveer.Monitoring.Setup.exe --uninstall --code <one-time uninstall code from the panel>
         (The employee is assigned by an admin in the panel: Devices.)
         """);
 }

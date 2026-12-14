@@ -1,6 +1,6 @@
-using PageUp.Monitoring.Shared;
+using Samarveer.Monitoring.Shared;
 
-namespace PageUp.Monitoring.Agent;
+namespace Samarveer.Monitoring.Agent;
 
 /// <summary>Drains the outbox to POST /api/agent/events in batches of up to 100, with backoff on failure.</summary>
 public sealed class EventSender(Outbox outbox, DeviceRegistrar registrar, NetworkWatcher network, ILogger<EventSender> log) : BackgroundService

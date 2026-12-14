@@ -17,6 +17,11 @@ import SafeImg from '@/components/SafeImg';
 const card = 'bg-light-surface border border-light-border rounded-md';
 const th = 'px-base py-sm font-label text-label-sm text-light-text-muted';
 const btn2 = 'inline-flex items-center justify-center gap-sm px-base py-sm rounded bg-light-surface border border-light-border text-light-text font-label text-label-lg transition-colors duration-150 hover:bg-light-surface-muted';
+// Events rows: shutdown (red) and session start / sign-in / power-on (green), with a coloured left edge.
+const rowHighlight = {
+  off: 'bg-status-offline-bg shadow-[inset_3px_0_0_var(--color-status-offline-text)]',
+  on: 'bg-status-working-bg shadow-[inset_3px_0_0_var(--color-status-working-text)]',
+};
 const toneText = { working: 'text-status-working-text', idle: 'text-status-idle-text', break: 'text-status-break-text', asleep: 'text-status-asleep-text' };
 const segColor = {
   active: 'bg-status-working-text', idle: 'bg-status-idle-text', locked: 'bg-status-break-text', logged_out: 'bg-status-break-bg',
@@ -251,9 +256,9 @@ function ActivityTab({ id, data }) {
               <tbody className="divide-y divide-light-border">
                 {data.events.length === 0 ? <tr><td colSpan={4} className="px-base py-lg text-center font-body text-body-sm text-light-text-muted">No events recorded.</td></tr>
                   : data.events.map((ev) => (
-                    <tr key={ev.id} className="hover:bg-light-surface-muted">
+                    <tr key={ev.id} className={rowHighlight[ev.highlight] ?? 'hover:bg-light-surface-muted'}>
                       <td className="px-base py-md font-body text-body-md text-light-text tabular-nums">{ev.time}</td>
-                      <td className={`px-base py-md font-label text-label-md ${toneText[ev.tone] ?? 'text-light-text'}`}>{ev.event}</td>
+                      <td className={`px-base py-md font-label text-label-md ${ev.highlight === 'off' ? 'text-status-offline-text font-semibold' : ev.highlight === 'on' ? 'text-status-working-text font-semibold' : toneText[ev.tone] ?? 'text-light-text'}`}>{ev.event}</td>
                       <td className="px-base py-md font-body text-body-md text-light-text-muted tabular-nums">{ev.details}</td>
                       <td className="px-base py-md font-body text-body-md text-light-text-muted">{ev.windowsUser}</td>
                     </tr>

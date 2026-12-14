@@ -1,7 +1,7 @@
 AWSTemplateFormatVersion: '2010-09-09'
 Transform: AWS::Serverless-2016-10-31
 Description: >
-  PageUp Monitoring - AWS resources only: events queue (SQS + dead-letter queue), private screenshot bucket (S3),
+  Samarveer Monitoring - AWS resources only: events queue (SQS + dead-letter queue), private screenshot bucket (S3),
   and least-privilege IAM for admin-web and the consumer, which run outside AWS. Same settings as
   infra/sqs-setup.ps1 and infra/s3-setup.ps1. Live-view (KVS) signaling channels are created on demand by
   admin-web, so they are not in this template; only the permission for them is.
@@ -14,7 +14,7 @@ Parameters:
   BucketName:
     Type: String
     Default: ''
-    Description: Screenshot bucket name (globally unique). Leave empty to use pageup-monitoring-screenshots-<account>-<region>.
+    Description: Screenshot bucket name (globally unique). Leave empty to use samarveer-monitoring-screenshots-<account>-<region>.
   KvsChannelPrefix:
     Type: String
     Default: monitoring
@@ -98,7 +98,7 @@ Resources:
     DeletionPolicy: Retain
     UpdateReplacePolicy: Retain
     Properties:
-      BucketName: !If [AutoBucketName, !Sub 'pageup-monitoring-screenshots-${AWS::AccountId}-${AWS::Region}', !Ref BucketName]
+      BucketName: !If [AutoBucketName, !Sub 'samarveer-monitoring-screenshots-${AWS::AccountId}-${AWS::Region}', !Ref BucketName]
       PublicAccessBlockConfiguration:
         BlockPublicAcls: true
         IgnorePublicAcls: true
@@ -135,7 +135,7 @@ Resources:
   AdminWebPolicy:
     Type: AWS::IAM::ManagedPolicy
     Properties:
-      Description: PageUp Monitoring admin-web - send events, presign screenshot upload/view, sign live-view (KVS) URLs
+      Description: Samarveer Monitoring admin-web - send events, presign screenshot upload/view, sign live-view (KVS) URLs
       PolicyDocument:
         Version: '2012-10-17'
         Statement:
@@ -162,7 +162,7 @@ Resources:
   ConsumerPolicy:
     Type: AWS::IAM::ManagedPolicy
     Properties:
-      Description: PageUp Monitoring consumer - drain the events queue, delete screenshots after 24 h
+      Description: Samarveer Monitoring consumer - drain the events queue, delete screenshots after 24 h
       PolicyDocument:
         Version: '2012-10-17'
         Statement:

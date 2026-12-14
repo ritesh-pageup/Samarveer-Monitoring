@@ -1,6 +1,6 @@
-using PageUp.Monitoring.Shared;
+using Samarveer.Monitoring.Shared;
 
-namespace PageUp.Monitoring.Agent;
+namespace Samarveer.Monitoring.Agent;
 
 /// <summary>
 /// Holds the device token. Agent.Setup registers at install; if the server later rejects the token
@@ -13,7 +13,7 @@ public sealed class DeviceRegistrar(AgentFiles files, ILogger<DeviceRegistrar> l
     private AgentConfig? _config;
 
     public AgentConfig Config => _config ??= AgentConfig.Load(files.ConfigFile)
-        ?? throw new InvalidOperationException($"Agent is not configured: {files.ConfigFile} is missing. Run PageUp.Monitoring.Setup.exe.");
+        ?? throw new InvalidOperationException($"Agent is not configured: {files.ConfigFile} is missing. Run Samarveer.Monitoring.Setup.exe.");
 
     public MonitoringApiClient CreateClient(TimeSpan? timeout = null) =>
         new(MonitoringApiClient.CreateHttp(Config.ServerUrl, timeout));

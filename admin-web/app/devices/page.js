@@ -6,7 +6,7 @@ import DevicesView from './devices-view';
 
 export const dynamic = 'force-dynamic';
 
-const STATUSES = ['Online', 'Working', 'Idle', 'On break', 'Asleep', 'Offline', 'Unassigned', 'Disabled'];
+const STATUSES = ['Online', 'Working', 'Idle', 'On break', 'Asleep', 'Shut down', 'Offline', 'Unassigned', 'Disabled'];
 
 // Devices (design: UI-example DevicesView.tsx). The fleet is small (tens to a few hundred PCs), so the page loads
 // every PC once and filters / sorts / pages in the browser; it refreshes every 30 s.

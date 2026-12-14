@@ -1,8 +1,9 @@
-import { OFFLINE_AFTER_SECONDS } from './presence.js';
+import { OFFLINE_AFTER_SECONDS, SHUTDOWN_AFTER_LOGOFF_SECONDS } from './presence.js';
 
 /**
  * Live status per enabled device: its current employee and the state of its latest interval.
- *   status: active | idle | locked | logged_out | sleep | online (no interval yet) | offline
+ *   status: active | idle | locked | logged_out | sleep | shutdown | online (no interval yet) | offline
+ *           shutdown = a sleep that began within SHUTDOWN_AFTER_LOGOFF_SECONDS of a sign-out (Fast Startup)
  *   since:  when that state began (offline: last heartbeat)
  *   db_now: the database clock - measure "for how long" against it, not the web server's clock
  * Intervals are rebuilt within ~15 s of new events, so this lags reality by about that much.
@@ -40,11 +41,16 @@ export async function liveStatus(pool) {
     if (!ivs?.length) return { ...r, status: 'online', since: r.last_seen };
     // Walk back over contiguous pieces of the same state (pieces split at a re-mapping are one state).
     let since = ivs[0].started_at;
-    for (let k = 1; k < ivs.length; k += 1) {
+    let k = 1;
+    for (; k < ivs.length; k += 1) {
       if (ivs[k].state !== ivs[0].state || ivs[k].ended_at.getTime() !== since.getTime()) break;
       since = ivs[k].started_at;
     }
-    return { ...r, status: ivs[0].state, since };
+    const before = ivs[k];
+    const fastStartup = ivs[0].state === 'sleep' && before?.state === 'logged_out'
+      && before.ended_at.getTime() === since.getTime()
+      && since.getTime() - before.started_at.getTime() <= SHUTDOWN_AFTER_LOGOFF_SECONDS * 1000;
+    return { ...r, status: fastStartup ? 'shutdown' : ivs[0].state, since };
   });
 }
 
@@ -72,7 +78,7 @@ export function buildDashboard(live, today) {
     for (const t of [totals, dept(r.department)]) {
       t.devices += 1;
       if (r.employee_id) t.employees.add(r.employee_id);
-      if (r.status === 'offline') { t.offline += 1; continue; }
+      if (r.status === 'offline' || r.status === 'shutdown') { t.offline += 1; continue; } // shutting down: off in < 1 min
       t.online += 1;
       if (r.status === 'active' || r.status === 'online') { t.active += 1; t.working += 1; }
       else if (r.status === 'idle') { t.idle += 1; t.working += 1; }
