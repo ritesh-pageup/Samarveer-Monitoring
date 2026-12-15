@@ -9,7 +9,7 @@ import SearchSelect from '@/components/SearchSelect';
 // links from the dashboard keep working.
 
 const box = 'rounded-md bg-light-surface border border-light-border px-md py-sm font-body text-body-md text-light-text';
-const segBox = 'inline-flex rounded-lg bg-light-surface-muted border border-light-border p-[3px]';
+const segBox = 'inline-flex items-center h-[38px] rounded-lg bg-light-surface-muted border border-light-border p-[3px]';
 const segBtn = (on) => `px-md py-xs rounded-md font-label text-label-md ${on ? 'bg-light-surface text-light-text shadow-[0_1px_2px_rgba(16,24,40,0.08)]' : 'text-light-text-muted hover:text-light-text'}`;
 const addDays = (d, n) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
 const addMonths = (d, n) => { const [y, m] = d.split('-').map(Number); return new Date(Date.UTC(y, m - 1 + n, 1)).toISOString().slice(0, 10); };
@@ -49,10 +49,10 @@ export function PeriodControl({ params, period, today, label }) {
       </div>
       {mode === 'range' ? (
         <span className="inline-flex items-center gap-sm">
-          <input type="date" aria-label="From" className={box} value={range.from} max={period.to < today ? period.to : today}
+          <input type="date" aria-label="From" className={`${box} h-[38px] py-0`} value={range.from} max={period.to < today ? period.to : today}
             onChange={(e) => { const f = e.target.value; setRange((r) => ({ ...r, from: f })); if (full(f)) push({ from: f, to: f > period.to ? f : period.to }); }} />
           <span className="font-body text-body-sm text-light-text-muted">to</span>
-          <input type="date" aria-label="To" className={box} value={range.to} min={period.from} max={today}
+          <input type="date" aria-label="To" className={`${box} h-[38px] py-0`} value={range.to} min={period.from} max={today}
             onChange={(e) => { const t = e.target.value; setRange((r) => ({ ...r, to: t })); if (full(t)) push({ from: t < period.from ? t : period.from, to: t }); }} />
         </span>
       ) : (

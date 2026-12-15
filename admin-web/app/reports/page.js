@@ -94,13 +94,13 @@ export default async function ReportsPage({ searchParams }) {
 
       <Card className="flex flex-col">
         <div className="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-sm px-lg pt-sm border-b border-light-border">
-          <nav aria-label="Report" className="flex gap-xl overflow-x-auto">
+          <nav aria-label="Report" className="flex gap-xl overflow-x-auto overflow-y-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             {tabs.map(([k, l]) => (
               <Link key={k} href={tabHref(k)} aria-current={params.report === k ? 'page' : undefined}
                 className={`py-md border-b-2 font-label text-label-lg whitespace-nowrap ${params.report === k ? 'border-light-primary text-light-primary' : 'border-transparent text-light-text-muted hover:text-light-text'}`}>{l}</Link>
             ))}
           </nav>
-          <div className="pb-sm xl:pb-0"><PeriodControl params={params} period={period} today={today} label={periodLabel(period, mode, today)} /></div>
+          <div className="h-[56px] shrink-0 flex items-center"><PeriodControl params={params} period={period} today={today} label={periodLabel(period, mode, today)} /></div>
         </div>
         <div className="flex flex-wrap items-center justify-between gap-sm px-lg py-md">
           <FilterBar params={params} employees={opts.employees} departments={opts.departments} />
