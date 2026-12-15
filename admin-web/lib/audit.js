@@ -5,10 +5,22 @@ const LIVE_REASON = {
   admin_stop: 'stopped by admin', tab_closed: 'viewer closed the tab', viewer_gone: 'viewer disconnected',
   no_media: 'video never started', daily_cap: 'daily limit', setup_error: 'setup error',
 };
+/** "late:2026-12-10" -> "Late start · 10 Dec" (person alert keys, see server-core/src/personAlerts.js). */
+export function personAlertLabel(key) {
+  const [kind, rest = ''] = String(key ?? '').split(/:(.*)/s);
+  const name = { late: 'Late start', early: 'Left early', absent: 'Absent', lowprod: 'Low productivity', idle: 'Idle over the limit' }[kind] ?? kind;
+  const d = new Date(kind === 'idle' ? rest : `${rest}T12:00:00Z`);
+  if (Number.isNaN(d.getTime())) return name;
+  const day = d.toLocaleDateString('en-GB', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short' });
+  return kind === 'idle' ? `${name} · ${day} ${d.toLocaleTimeString('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit' })}` : `${name} · ${day}`;
+}
 const list = (v) => (Array.isArray(v) && v.length ? v.join(', ') : '—');
 
 const ACTIONS = {
-  device_reassign: ['Assigned employee', 'Assignment', (d) => `${d.from ?? 'Unassigned'} → ${d.to ?? '—'}`],
+  device_reassign: ['Assigned employee', 'Assignment', (d) => `${d.machine ? `${d.machine}: ` : ''}${d.from ?? 'Unassigned'} → ${d.to ?? '—'}${d.note ? ` · “${d.note}”` : ''}`],
+  device_unassign: ['Unassigned', 'Assignment', (d) => `${d.machine ? `${d.machine}: ` : ''}${d.from ?? '—'} → Unassigned${d.note ? ` · “${d.note}”` : ''}`],
+  settings_change: ['Settings changed', 'Settings', (d) => (d.changes ?? []).map((c) => `${c.label}: ${c.from} → ${c.to}${c.reset ? ' (default)' : ''}`).join(' · ') || '—'],
+  person_alert_acknowledge: ['Alert acknowledged', 'Alerts', (d) => `${personAlertLabel(d.alert)}${d.note ? ` · “${d.note}”` : ''}`],
   device_disable: ['Disabled', 'Enable/Disable', () => 'monitoring paused'],
   device_enable: ['Enabled', 'Enable/Disable', () => 'monitoring resumed'],
   device_edit: ['Details edited', 'Edit', (d) => {

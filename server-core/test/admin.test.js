@@ -161,6 +161,8 @@ test('live status: a sleep right after sign-out is "shutdown" (Fast Startup), a 
   const nap = await mk('g-fs-nap', [['session_start', minsAgo(30)], ['sleep', minsAgo(2)]]);
   const late = await mk('g-fs-late', [['session_start', minsAgo(30)], ['logoff', minsAgo(10)], ['sleep', minsAgo(2)]]);
   await drain();
+  // check in again after the rebuild: a slow run must not let the PCs go offline (45 s) before liveStatus()
+  for (const id of [off, nap, late]) await core.recordHeartbeat(pool, id, {});
   const live = await core.liveStatus(pool);
   const st = (id) => live.find((d) => d.device_id === id).status;
   assert.equal(st(off), 'shutdown');
@@ -169,6 +171,184 @@ test('live status: a sleep right after sign-out is "shutdown" (Fast Startup), a 
   const dash = core.buildDashboard(live.filter((d) => [off, nap].includes(d.device_id)), []);
   assert.equal(dash.totals.offline, 1, 'shutting down counts as offline');
   assert.equal(dash.totals.asleep, 1);
+});
+
+test('dashboardOverview: employees with a PC, live group, timeline, departments, devices and worked-out alerts', async () => {
+  // its own employee (others have PCs from earlier tests; an employee's "most present" PC decides their group)
+  const empC = (await admin.query(
+    `INSERT INTO employees (name, employee_no, is_active, designation_id)
+     SELECT 'Dash Test', 'EMP900', true, designation_id FROM employees WHERE id = $1 RETURNING id`, [empB])).rows[0].id;
+  const { deviceId } = await core.registerDevice(pool, { machineGuid: 'g-ov', machineName: 'PC-OV', employeeId: empC, agentVersion: '0.4.0' });
+  await assignedEarlier(pool, deviceId);
+  await core.registerDevice(pool, { machineGuid: 'g-ov-new', machineName: 'PC-OV-NEW', agentVersion: '0.5.1' }); // unassigned, newest agent
+  const s = crypto.randomUUID();
+  await core.applyEvents(pool, deviceId, core.parseEventBatch({ events: [
+    ev(s, 'session_start', minsAgo(90), {}), ev(s, 'idle', minsAgo(45)),
+  ] }));
+  await core.recordHeartbeat(pool, deviceId, {});
+  await drain();
+  await core.recordHeartbeat(pool, deviceId, {}); // after the rebuild, so a slow run can't let it go offline
+  const period = core.resolvePeriod({ period: 'day' }, core.todayIst());
+  const o = await core.dashboardOverview(pool, { period });
+  const b = o.people.find((p) => p.id === empC);
+  assert.equal(b.group, 'idle');
+  assert.ok(b.timeline.some((t) => t.group === 'working') && b.timeline.some((t) => t.group === 'idle'), 'today\'s timeline');
+  assert.ok(b.working > 0 && b.productivity > 0);
+  assert.equal(o.rightNow.total, o.people.length);
+  assert.equal(o.rightNow.online + o.rightNow.offline, o.rightNow.total);
+  assert.ok(o.people.every((p) => p.id !== null), 'only employees with a PC');
+  assert.ok(o.alerts.some((a) => a.key === `idle-${empC}`), 'idle for 45 min is an alert (threshold 30)');
+  const upd = o.alerts.find((a) => a.key === 'agent-update');
+  assert.ok(upd && upd.latest === '0.5.1' && upd.count >= 1);
+  assert.ok(o.devices.list.find((d) => d.pcName === 'PC-OV-NEW').issues >= 1, 'not assigned is an issue');
+  assert.equal(o.departments.reduce((n, d) => n + d.total, 0), o.people.length);
+  // department filter: only that department's people and PCs
+  const acc = o.departmentsList.find((d) => d.name === 'Accountant');
+  const f = await core.dashboardOverview(pool, { period, dept: acc.id });
+  assert.ok(f.people.every((p) => p.designationId === acc.id));
+  assert.ok(f.devices.list.every((d) => d.employeeId), 'unassigned PCs are not in a department view');
+  assert.equal(core.compareVersions('0.4.4', '0.5.0') < 0, true);
+  assert.equal(core.compareVersions('0.5.0+abc', '0.5.0'), 0);
+});
+
+test('people: everyone who has or had a PC; one employee\'s day in detail', async () => {
+  const period = core.resolvePeriod({ period: 'day' }, core.todayIst());
+  const list = await core.peopleList(pool, { period });
+  const c = list.people.find((p) => p.name === 'Dash Test');
+  assert.ok(c, 'an employee with a PC is listed');
+  assert.equal(c.pc?.name, 'PC-OV');
+  assert.equal(c.pc.kind, 'update', 'v0.4.0 while v0.5.1 exists: agent update needed');
+  assert.ok(c.working > 0 && c.timeline.length > 0);
+  const inactive = (await pool.query(`SELECT id FROM employees WHERE NOT EXISTS (SELECT 1 FROM monitoring.device_assignments da WHERE da.employee_id = employees.id) LIMIT 1`)).rows[0];
+  if (inactive) assert.ok(!list.people.some((p) => p.id === inactive.id), 'never-monitored employees are not listed');
+
+  const d = await core.employeeDay(pool, c.id, core.todayIst());
+  assert.equal(d.employee.name, 'Dash Test');
+  assert.equal(d.pc.name, 'PC-OV');
+  assert.ok(d.totals.working > 0 && d.totals.productivity !== null);
+  assert.ok(d.periods.some((p) => p.state === 'active') && d.periods.some((p) => p.state === 'idle'));
+  for (let i = 1; i < d.periods.length; i += 1) assert.ok(d.periods[i].start >= d.periods[i - 1].start, 'periods in time order');
+  assert.ok(d.attention.some((a) => a.kind === 'idle'), 'idle for 45 min needs attention');
+  assert.ok(d.attention.some((a) => a.kind === 'update'));
+  assert.equal(d.sessions.length, 1);
+  await assert.rejects(core.employeeDay(pool, crypto.randomUUID(), core.todayIst()), { statusCode: 404 });
+  await assert.rejects(core.employeeDay(pool, 'x', core.todayIst()), { statusCode: 404 });
+});
+
+test('performance: day vs usual, week with present / late / absent days', async () => {
+  const empD = (await admin.query(
+    `INSERT INTO employees (name, employee_no, is_active) VALUES ('Perf Test', 'EMP901', true) RETURNING id`)).rows[0].id;
+  const { deviceId } = await core.registerDevice(pool, { machineGuid: 'g-perf', machineName: 'PC-PERF', employeeId: empD });
+  await assignedEarlier(pool, deviceId, 30);
+  // three days ago 09:00-12:00 IST (on time); yesterday 10:00-13:00 IST (late, 40 min idle)
+  const istAt = (daysAgo, hhmm) => new Date(Date.parse(`${core.istDay(Date.now() - daysAgo * 86400000)}T${hhmm}:00+05:30`)).toISOString();
+  const s1 = crypto.randomUUID(); const s2 = crypto.randomUUID();
+  await core.applyEvents(pool, deviceId, core.parseEventBatch({ events: [
+    ev(s1, 'session_start', istAt(3, '09:00'), {}), ev(s1, 'session_end', istAt(3, '12:00'), { reason: 'shutdown' }),
+    ev(s2, 'session_start', istAt(1, '10:00'), {}), ev(s2, 'idle', istAt(1, '11:00')), ev(s2, 'active', istAt(1, '11:40')),
+    ev(s2, 'session_end', istAt(1, '13:00'), { reason: 'shutdown' }),
+  ] }));
+  await drain();
+  const yesterday = core.istDay(Date.now() - 86400000);
+  const d = await core.employeePerformance(pool, empD, core.resolvePerfPeriod({ mode: 'day', day: yesterday }));
+  assert.equal(Math.round(d.day.working), 3 * 3600);
+  assert.equal(Math.round(d.day.idle), 40 * 60);
+  assert.equal(d.day.late, true, 'first in 10:00 is after 09:30');
+  assert.equal(d.day.idleAlerts.length, 1, 'one idle stretch over 30 min');
+  assert.equal(Math.round(d.day.longestIdle.sec), 40 * 60);
+  assert.equal(d.usual.days, 1, 'usual = the earlier day with activity');
+  assert.equal(Math.round(d.usual.working), 3 * 3600);
+  assert.equal(Math.round(d.hours[10].active), 3600);
+  assert.equal(Math.round(d.hours[11].idle), 40 * 60);
+
+  const c = await core.employeePerformance(pool, empD, core.resolvePerfPeriod({ mode: 'custom', from: core.istDay(Date.now() - 3 * 86400000), to: yesterday }));
+  assert.equal(c.range.present, 2);
+  assert.deepEqual(c.range.late, [yesterday]);
+  const workDays = [2].map((n) => core.istDay(Date.now() - n * 86400000)).filter((day) => new Date(`${day}T00:00:00Z`).getUTCDay() !== 0);
+  assert.deepEqual(c.range.absences, workDays, 'a work day (Mon-Sat) without activity is an absence');
+  assert.equal(c.range.productivity, Math.round(((6 * 3600 - 2400) * 1000) / (6 * 3600)) / 10);
+  assert.throws(() => core.resolvePerfPeriod({ mode: 'custom', from: '2026-01-01', to: '2026-12-31' }), { statusCode: 400 });
+  assert.equal(core.resolvePerfPeriod({ mode: 'week', day: '2026-12-09' }).from, '2026-12-07', 'weeks start on Monday');
+  assert.equal(core.resolvePerfPeriod({ mode: 'month', day: '2026-12-09' }).prevFrom, '2026-11-01');
+});
+
+test('person alerts (worked out, acknowledged with a note), unassign / assign with notes, history and audit', async () => {
+  const empE = (await admin.query(
+    `INSERT INTO employees (name, employee_no, is_active) VALUES ('Alert Test', 'EMP902', true) RETURNING id`)).rows[0].id;
+  const { deviceId } = await core.registerDevice(pool, { machineGuid: 'g-pa', machineName: 'PC-PA', employeeId: empE });
+  await assignedEarlier(pool, deviceId, 30);
+  const istAt = (daysAgo, hhmm) => new Date(Date.parse(`${core.istDay(Date.now() - daysAgo * 86400000)}T${hhmm}:00+05:30`)).toISOString();
+  // a day 2 days ago: in 10:00 (late), 40 min idle from 11:00, out 16:00 (left early, day ends 18:00)
+  const s1 = crypto.randomUUID();
+  await core.applyEvents(pool, deviceId, core.parseEventBatch({ events: [
+    ev(s1, 'session_start', istAt(2, '10:00'), {}), ev(s1, 'idle', istAt(2, '11:00')), ev(s1, 'active', istAt(2, '11:40')),
+    ev(s1, 'session_end', istAt(2, '16:00'), { reason: 'shutdown' }),
+  ] }));
+  await drain();
+  const day = core.istDay(Date.now() - 2 * 86400000);
+  const work = new Date(`${day}T00:00:00Z`).getUTCDay() !== 0; // Sunday is not a work day
+  const r = await core.personAlerts(pool, empE, { from: day, to: day });
+  const kinds = r.alerts.map((a) => a.kind).sort();
+  assert.deepEqual(kinds, work ? ['idle', 'late_start', 'left_early'] : ['idle']);
+  assert.equal(r.open, r.alerts.length);
+  const idle = r.alerts.find((a) => a.kind === 'idle');
+  assert.equal(Math.round(idle.sec), 40 * 60);
+  assert.equal(idle.pcName, 'PC-PA');
+
+  const ack = await core.acknowledgePersonAlert(pool, empE, idle.key, 'Was in a meeting', actor);
+  assert.equal(ack.changed, true);
+  assert.equal((await core.acknowledgePersonAlert(pool, empE, idle.key, 'again', actor)).changed, false, 'only once');
+  await assert.rejects(core.acknowledgePersonAlert(pool, empE, 'drop table', '', actor), { statusCode: 400 });
+  const r2 = await core.personAlerts(pool, empE, { from: day, to: day });
+  const idle2 = r2.alerts.find((a) => a.key === idle.key);
+  assert.equal(idle2.open, false);
+  assert.equal(idle2.ack.note, 'Was in a meeting');
+
+  // unassign with a note, assign again with a note -> history + audit on the person
+  assert.equal((await core.unassignDevice(pool, deviceId, actor, { note: 'Laptop returned to IT' })).changed, true);
+  assert.equal((await core.unassignDevice(pool, deviceId, actor)).changed, false, 'already unassigned');
+  await core.reassignDevice(pool, deviceId, empE, actor, { note: 'Issued again' });
+  const h = await core.assignmentHistory(pool, empE);
+  assert.deepEqual(h.slice(0, 3).map((x) => x.kind), ['assigned', 'unassigned', 'assigned']);
+  assert.equal(h[0].note, 'Issued again');
+  assert.equal(h[1].note, 'Laptop returned to IT');
+  const dh = await core.deviceHistory(pool, deviceId);
+  assert.equal(dh.current, null, 'assigned again: no open "Not assigned" stretch');
+  assert.equal(dh.items[0].name, 'Alert Test');
+  assert.equal(dh.items[0].note, 'Issued again');
+  assert.deepEqual({ kind: dh.items[1].ended.kind, note: dh.items[1].ended.note }, { kind: 'unassigned', note: 'Laptop returned to IT' });
+  assert.ok(dh.health.shotsToday >= 0);
+  const a = await core.personAudit(pool, empE, { from: new Date(Date.now() - 86400000), to: new Date(Date.now() + 60000) });
+  const actions = a.map((x) => x.action);
+  for (const want of ['person_alert_acknowledge', 'device_unassign', 'device_reassign']) assert.ok(actions.includes(want), want);
+});
+
+test('settings: saved in the panel, applied to the server (env + rules), validated, reset, audited; all alerts', async () => {
+  const before = await core.listSettings(pool);
+  const target = before.find((x) => x.key === 'PRODUCTIVITY_TARGET');
+  assert.equal(target.source === 'panel', false);
+  assert.equal(await core.saveSettings(pool, { PRODUCTIVITY_TARGET: '80', SCREENSHOT_INTERVAL_SECONDS: '300', LATE_AFTER: '9:45' }, actor), 3);
+  assert.equal(core.PRODUCTIVITY_TARGET, 80, 'live binding updated');
+  assert.equal(process.env.SCREENSHOT_INTERVAL_SECONDS, '300');
+  assert.equal(core.agentSettings().screenshotIntervalSeconds, 300, 'agents get it on the next heartbeat');
+  assert.equal(core.lateAfterMinutes(), 9 * 60 + 45);
+  assert.equal(await core.saveSettings(pool, { PRODUCTIVITY_TARGET: '80' }, actor), 0, 'no change');
+  await assert.rejects(core.saveSettings(pool, { PRODUCTIVITY_TARGET: '150' }, actor), { statusCode: 400 });
+  await assert.rejects(core.saveSettings(pool, { LATE_AFTER: '25:00' }, actor), { statusCode: 400 });
+  await assert.rejects(core.saveSettings(pool, { NOPE: '1' }, actor), { statusCode: 400 });
+  const after = await core.listSettings(pool);
+  assert.equal(after.find((x) => x.key === 'PRODUCTIVITY_TARGET').source, 'panel');
+  assert.equal(await core.saveSettings(pool, { PRODUCTIVITY_TARGET: null, SCREENSHOT_INTERVAL_SECONDS: null, LATE_AFTER: null }, actor), 3);
+  assert.equal(core.PRODUCTIVITY_TARGET, Number(target.fallback), 'back to the default');
+  assert.equal(process.env.SCREENSHOT_INTERVAL_SECONDS, before.find((x) => x.key === 'SCREENSHOT_INTERVAL_SECONDS').source === 'env' ? before.find((x) => x.key === 'SCREENSHOT_INTERVAL_SECONDS').value : undefined);
+  const { rows } = await pool.query(`SELECT details FROM monitoring.audit_log WHERE action = 'settings_change' ORDER BY id`);
+  assert.equal(rows.length, 2);
+  assert.equal(rows[0].details.changes.length, 3);
+
+  const today = core.todayIst();
+  const all = await core.allAlerts(pool, { from: core.istDay(Date.now() - 6 * 86400000), to: today });
+  assert.ok(all.alerts.length > 0 && all.alerts.every((a) => a.key));
+  assert.ok(all.alerts.some((a) => a.employeeName === 'Alert Test'), 'person alerts of everyone with a PC');
 });
 
 test('buildDashboard is pure and handles no data', () => {

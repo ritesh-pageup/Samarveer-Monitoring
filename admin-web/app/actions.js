@@ -2,7 +2,8 @@
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import {
-  acknowledgeAlert, archiveDevice, audit, reassignDevice, requestScreenshot, setDeviceDisabled, updateDeviceDetails,
+  acknowledgeAlert, acknowledgePersonAlert, archiveDevice, audit, forgetAlertsCount, reassignDevice, requestScreenshot, saveSettings,
+  setDeviceDisabled, unassignDevice, updateDeviceDetails,
 } from '@monitoring/core';
 import { pool } from '@/lib/server';
 import { endSession, getAdmin, requireAdmin } from '@/lib/session';
@@ -18,12 +19,17 @@ async function run(fn, okMessage) {
     return { ok: true, message: typeof okMessage === 'function' ? okMessage(r) : okMessage };
   } catch (err) {
     if (err?.digest?.startsWith?.('NEXT_REDIRECT')) throw err;
+    if (err?.code === '42P01') { // a table from a newer migration is missing in this database
+      console.error('[action failed] database not migrated:', err.message);
+      return { ok: false, message: 'The database needs an update first: run npm run migrate:prod (or npm run migrate for a dev database).' };
+    }
+    if (!err?.statusCode) console.error('[action failed]', err); // the toast says only "Something went wrong"
     return { ok: false, message: err.statusCode ? err.message : 'Something went wrong. Try again.' };
   }
 }
 
 export async function acknowledgeAlertAction(alertId) {
-  return run((actor) => acknowledgeAlert(pool, String(alertId), actor), 'Alert acknowledged');
+  return run(async (actor) => { const r = await acknowledgeAlert(pool, String(alertId), actor); forgetAlertsCount(); return r; }, 'Alert acknowledged');
 }
 
 export async function toggleDeviceAction(deviceId, disable) {
@@ -51,6 +57,28 @@ export async function saveDeviceAction({ deviceId, employeeId, location, tags })
     if (d.changed) changes.push('details');
     return changes;
   }, (changes) => (changes.length ? 'Changes saved' : 'No changes'));
+}
+
+/** People -> employee -> Alerts: acknowledge a worked-out person alert (late start, absent, ...), optional note. */
+export async function acknowledgePersonAlertAction(employeeId, key, note) {
+  return run(async (actor) => { const r = await acknowledgePersonAlert(pool, String(employeeId), String(key), note, actor); forgetAlertsCount(); return r; },
+    (r) => (r.changed ? 'Alert acknowledged' : 'Already acknowledged'));
+}
+
+/** People -> employee -> Devices: "Assign another PC" (moves the PC from whoever has it now), optional note. */
+export async function assignDeviceToEmployeeAction(deviceId, employeeId, note) {
+  return run((actor) => reassignDevice(pool, String(deviceId), String(employeeId), actor, { note }),
+    (r) => (r.changed ? 'PC assigned' : 'Already assigned to this person'));
+}
+
+/** People -> employee -> Devices: "Unassign" (the PC keeps reporting status only), optional note. */
+export async function unassignDeviceAction(deviceId, note) {
+  return run((actor) => unassignDevice(pool, String(deviceId), actor, { note }), (r) => (r.changed ? 'PC unassigned' : 'This PC is not assigned'));
+}
+
+/** Settings page: { KEY: value | null } (null = back to the default). */
+export async function saveSettingsAction(changes) {
+  return run((actor) => saveSettings(pool, changes, actor), (n) => (n ? `${n} setting${n === 1 ? '' : 's'} saved` : 'No changes'));
 }
 
 export async function logoutAction() {

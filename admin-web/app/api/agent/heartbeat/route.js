@@ -1,5 +1,5 @@
 import {
-  agentSettings, authenticateDevice, HEARTBEAT_SECONDS, liveCommandForAgent, liveSettings, recordHeartbeat, takeCaptureRequest,
+  agentSettings, authenticateDevice, HEARTBEAT_SECONDS, liveCommandForAgent, liveSettings, recordHeartbeat, takeCaptureRequest, refreshSettings,
 } from '@monitoring/core';
 import { handle, kvs, pool, readJson } from '@/lib/server';
 
@@ -24,6 +24,7 @@ export async function POST(request) {
     const body = await readJson(request);
     await recordHeartbeat(pool, device.id, body);
 
+    await refreshSettings(pool); // panel Settings (cached 15 s)
     const settings = agentSettings();
     const data = {
       heartbeatSeconds: HEARTBEAT_SECONDS,

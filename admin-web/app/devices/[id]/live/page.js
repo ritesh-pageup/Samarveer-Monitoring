@@ -6,7 +6,7 @@ import LiveView from './live-view';
 export const dynamic = 'force-dynamic';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-// Full-screen live view (the top bar is hidden on this route, see components/TopNav.js). Starts at once with the
+// Full-screen live view (the sidebar is hidden on this route, see components/Sidebar.js). Starts at once with the
 // quality chosen on the Live History tab (?quality=hq); ?relay=1 forces the TURN relay (testing).
 export default async function LivePage({ params, searchParams }) {
   const { id } = await params;

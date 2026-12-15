@@ -12,6 +12,14 @@ export async function register() {
     if (process.env.NEXT_PHASE === 'phase-production-build') return;
     if (!assertEnv('admin-web')) process.exit(1);
 
+    // Settings changed in the panel (Settings page) override the env file: load now and every 20 s.
+    if (!globalThis.__monSettings) {
+      const [{ refreshSettings }, { pool }] = await Promise.all([import('@monitoring/core'), import('@/lib/server')]);
+      await refreshSettings(pool, { force: true });
+      globalThis.__monSettings = setInterval(() => { refreshSettings(pool, { force: true }).catch(() => {}); }, 20000);
+      globalThis.__monSettings.unref?.();
+    }
+
     if (process.env.RUN_WORKER !== 'false' && !globalThis.__monWorker) {
       const { startWorker } = await import('@monitoring/core/worker');
       // Not awaited: the worker runs alongside the server, it must not delay start-up.

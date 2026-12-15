@@ -19,6 +19,13 @@
   --color-status-disabled-text: #5B5B5B;
   --color-status-live-bg: #D92D20;
   --color-status-live-text: #FFFFFF;
+  /* Dashboard bars, timelines and solid status pills (design: Main.jpg) */
+  --color-fill-working: #1FAF7A;
+  --color-fill-idle: #F59E0B;
+  --color-fill-break: #6366F1;
+  --color-fill-offline: #EF4444;
+  --color-fill-neutral: #475467;
+  --color-fill-track: #EEF0F4;
 
   --color-light-bg: #F7F8FA;
   --color-light-surface: #FFFFFF;

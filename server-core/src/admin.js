@@ -15,6 +15,19 @@ export async function audit(db, actor, action, { targetType = null, targetId = n
   );
 }
 
+/** Every audit entry between two moments (Audit log page), newest first. */
+export async function auditBetween(pool, { from, to, limit = 5000 }) {
+  const { rows } = await pool.query(
+    `SELECT a.*, e.name AS actor_name, d.machine_name
+       FROM monitoring.audit_log a
+       LEFT JOIN public.employees e ON e.id = a.actor_employee_id
+       LEFT JOIN monitoring.devices d ON a.target_type = 'device' AND d.id = a.target_id
+      WHERE a.at >= $1 AND a.at < $2 ORDER BY a.at DESC LIMIT $3`,
+    [from, to, Math.min(limit, 20000)]
+  );
+  return rows;
+}
+
 export async function listAudit(pool, { limit = 200, deviceId = null } = {}) {
   const { rows } = await pool.query(
     `SELECT a.*, e.name AS actor_name, d.machine_name
@@ -47,7 +60,7 @@ function checkUuid(v, what) {
  * Map a device to another employee from now on. Closes the current assignment, opens a new one, and marks
  * the device's open sessions dirty so time from now on is attributed to the new employee.
  */
-export async function reassignDevice(pool, deviceId, employeeId, actor) {
+export async function reassignDevice(pool, deviceId, employeeId, actor, { note = null } = {}) {
   deviceId = checkUuid(deviceId, 'deviceId');
   employeeId = checkUuid(employeeId, 'employeeId');
   return withTransaction(pool, async (db) => {
@@ -80,7 +93,38 @@ export async function reassignDevice(pool, deviceId, employeeId, actor) {
     );
     await audit(db, actor, 'device_reassign', {
       targetType: 'device', targetId: deviceId,
-      details: { machine: dev.rows[0].machine_name, from: cur.rows[0]?.name ?? null, to: emp.rows[0].name, toEmployeeId: employeeId },
+      details: {
+        machine: dev.rows[0].machine_name, from: cur.rows[0]?.name ?? null, to: emp.rows[0].name, toEmployeeId: employeeId,
+        ...(String(note ?? '').trim() ? { note: String(note).trim().slice(0, 300) } : {}),
+      },
+    });
+    return { changed: true };
+  });
+}
+
+/**
+ * Unassign a PC: it keeps reporting status (online / offline) but its time no longer goes to anyone, and screenshots
+ * and live view stop, until an admin assigns it again. Audited with the optional note.
+ */
+export async function unassignDevice(pool, deviceId, actor, { note = null } = {}) {
+  deviceId = checkUuid(deviceId, 'deviceId');
+  return withTransaction(pool, async (db) => {
+    const dev = await db.query('SELECT id, machine_name FROM monitoring.devices WHERE id = $1 FOR UPDATE', [deviceId]);
+    if (!dev.rowCount) throw notFound('Device not found');
+    const cur = await db.query(
+      `UPDATE monitoring.device_assignments SET valid_to = GREATEST(NOW(), valid_from)
+        WHERE device_id = $1 AND valid_to IS NULL RETURNING employee_id`,
+      [deviceId]
+    );
+    if (!cur.rowCount) return { changed: false };
+    const emp = await db.query('SELECT name FROM public.employees WHERE id = $1', [cur.rows[0].employee_id]);
+    await db.query('UPDATE monitoring.sessions SET dirty_at = NOW() WHERE device_id = $1 AND ended_at IS NULL', [deviceId]);
+    await audit(db, actor, 'device_unassign', {
+      targetType: 'device', targetId: deviceId,
+      details: {
+        machine: dev.rows[0].machine_name, from: emp.rows[0]?.name ?? null, fromEmployeeId: cur.rows[0].employee_id,
+        ...(String(note ?? '').trim() ? { note: String(note).trim().slice(0, 300) } : {}),
+      },
     });
     return { changed: true };
   });

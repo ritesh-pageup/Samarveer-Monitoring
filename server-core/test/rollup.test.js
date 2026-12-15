@@ -9,7 +9,7 @@ let admin, pool, empA, empB, deviceId;
 before(async () => {
   ({ admin, pool, empA, empB } = await setupDb());
   ({ deviceId } = await core.registerDevice(pool, { machineGuid: 'guid-tt', machineName: 'PC-TT', employeeId: empA }));
-  await assignedEarlier(pool, deviceId);
+  await assignedEarlier(pool, deviceId, 3650); // the tests use fixed days (DAY): the PC must be assigned long before them
 });
 after(async () => { await pool.end(); await admin.end(); });
 

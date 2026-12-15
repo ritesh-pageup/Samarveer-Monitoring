@@ -14,7 +14,7 @@ export { planMigrations, runMigrations } from './migrate.js';
 export { deriveIntervals, summarizeByDay, istDay, istDayBounds, istDaysBetween, STATES } from './timeline.js';
 export { rollupSession, recomputeDay, runRollups, touchOpenSessions, attribute } from './rollup.js';
 export { dailySummary, dayIntervals, todayIst } from './activity.js';
-export { audit, listAudit, listAssignableEmployees, reassignDevice, setDeviceDisabled, acknowledgeAlert } from './admin.js';
+export { audit, auditBetween, listAudit, listAssignableEmployees, reassignDevice, unassignDevice, setDeviceDisabled, acknowledgeAlert } from './admin.js';
 export { liveStatus, buildDashboard, BREAK_STATES } from './dashboard.js';
 export {
   REPORTS, MAX_RANGE_DAYS, resolvePeriod, parseFilters, employeeDays, sessionDays, buildWorkingHours,
@@ -30,3 +30,10 @@ export { assertEnv, checkEnv } from './config.js';
 export { startWorker } from './worker.js';
 export { createUninstallCode, verifyUninstallCode, UNINSTALL_CODE_MINUTES, UNINSTALL_CODE_MAX_FAILS } from './uninstall.js';
 export { updateDeviceDetails, archiveDevice, requestScreenshot, takeCaptureRequest, deviceSessions, deviceEvents, recentStateChanges, MAX_TAGS } from './panel.js';
+export { dashboardOverview, searchIndex, statusGroup, compareVersions, PRODUCTIVITY_TARGET, IDLE_ALERT_MINUTES, LOW_PRODUCTIVITY, TIMELINE_HOURS } from './overview.js';
+export { peopleList, employeeDay } from './people.js';
+export { employeePerformance, devicePerformance, loadEmployeeDays, loadDeviceDays, resolvePerfPeriod, lateAfterMinutes, MAX_PERF_DAYS } from './performance.js';
+export { personAlerts, deviceAlerts, allAlerts, openAlertsCount, forgetAlertsCount, acknowledgePersonAlert, personAudit, assignmentHistory, dayEndMinutes } from './personAlerts.js';
+export { devicesList, deviceDay, deviceHistory, osFamily } from './deviceDetail.js';
+export { reportData, previousPeriod } from './reportsView.js';
+export { SETTINGS, refreshSettings, listSettings, saveSettings } from './settings.js';
