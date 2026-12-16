@@ -22,6 +22,8 @@ public sealed class SessionTracker(Outbox outbox, AgentFiles files, ILogger<Sess
     public DateTimeOffset StateChangedAt => new(Interlocked.Read(ref _stateChangedAtTicks), TimeSpan.Zero);
     /// <summary>From session-change events (service mode). The helper separately refuses to capture a non-user desktop.</summary>
     public volatile bool IsLocked;
+    /// <summary>The Windows session whose lock set IsLocked (-1 after a sign-out). Used by LockReconciler.</summary>
+    public volatile int LockedWindowsSessionId = -1;
     public volatile bool SystemShuttingDown;
 
     public Task StartAsync(CancellationToken ct)

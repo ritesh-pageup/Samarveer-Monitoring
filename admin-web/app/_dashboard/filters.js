@@ -1,4 +1,5 @@
 'use client';
+import { openPicker } from '@/lib/datePicker';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { ChevronDown } from 'lucide-react';
@@ -35,9 +36,9 @@ export default function DashboardFilters({ tab, from, to, dept, today, departmen
       </div>
       {tab === 'custom' && (
         <span className="inline-flex items-center gap-sm">
-          <input type="date" aria-label="From" className={box} value={range.from} max={to < today ? to : today} onChange={(e) => setFrom(e.target.value)} />
+          <input type="date" onClick={openPicker} aria-label="From" className={box} value={range.from} max={to < today ? to : today} onChange={(e) => setFrom(e.target.value)} />
           <span className="font-body text-body-sm text-light-text-muted">to</span>
-          <input type="date" aria-label="To" className={box} value={range.to} min={from} max={today} onChange={(e) => setTo(e.target.value)} />
+          <input type="date" onClick={openPicker} aria-label="To" className={box} value={range.to} min={from} max={today} onChange={(e) => setTo(e.target.value)} />
         </span>
       )}
       <label className="relative inline-flex items-center">

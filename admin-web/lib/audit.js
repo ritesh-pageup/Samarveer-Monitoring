@@ -30,6 +30,7 @@ const ACTIONS = {
     return parts.join(' · ') || '—';
   }],
   device_archive: ['Archived', 'Edit', () => 'hidden from lists, token revoked'],
+  device_restore: ['Restored', 'Enable/Disable', (d) => (d.from === 'archived' ? 'back in the list · install the agent again' : 'monitoring resumed')],
   screenshot_request: ['Screenshot requested', 'Screenshot', () => 'on demand'],
   live_start: ['Live view started', 'Live view', (d) => (d.quality === 'hq' ? 'High quality' : 'Standard')],
   live_stop: ['Live view stopped', 'Live view', (d) => [d.seconds ? durSec(d.seconds) : null, LIVE_REASON[d.reason] ?? d.reason].filter(Boolean).join(' · ') || '—'],

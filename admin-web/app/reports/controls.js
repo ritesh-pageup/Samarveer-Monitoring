@@ -1,4 +1,5 @@
 'use client';
+import { openPicker } from '@/lib/datePicker';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, Columns3 } from 'lucide-react';
@@ -49,10 +50,10 @@ export function PeriodControl({ params, period, today, label }) {
       </div>
       {mode === 'range' ? (
         <span className="inline-flex items-center gap-sm">
-          <input type="date" aria-label="From" className={`${box} h-[38px] py-0`} value={range.from} max={period.to < today ? period.to : today}
+          <input type="date" onClick={openPicker} aria-label="From" className={`${box} h-[38px] py-0`} value={range.from} max={period.to < today ? period.to : today}
             onChange={(e) => { const f = e.target.value; setRange((r) => ({ ...r, from: f })); if (full(f)) push({ from: f, to: f > period.to ? f : period.to }); }} />
           <span className="font-body text-body-sm text-light-text-muted">to</span>
-          <input type="date" aria-label="To" className={`${box} h-[38px] py-0`} value={range.to} min={period.from} max={today}
+          <input type="date" onClick={openPicker} aria-label="To" className={`${box} h-[38px] py-0`} value={range.to} min={period.from} max={today}
             onChange={(e) => { const t = e.target.value; setRange((r) => ({ ...r, to: t })); if (full(t)) push({ from: t < period.from ? t : period.from, to: t }); }} />
         </span>
       ) : (
@@ -60,7 +61,7 @@ export function PeriodControl({ params, period, today, label }) {
           <button type="button" aria-label="Previous" onClick={() => step(-1)} className={btn}><ChevronLeft className="w-base h-base" aria-hidden="true" /></button>
           <label className="relative flex items-center gap-sm px-md border-x border-light-border font-label text-label-md text-light-text cursor-pointer whitespace-nowrap">
             <CalendarDays className="w-base h-base text-light-text-muted" aria-hidden="true" />{label}<ChevronDown className="w-base h-base text-light-text-muted" aria-hidden="true" />
-            <input type="date" aria-label="Pick a day in the period" value={anchor} max={today} onChange={(e) => full(e.target.value) && push({ date: e.target.value })}
+            <input type="date" onClick={openPicker} aria-label="Pick a day in the period" value={anchor} max={today} onChange={(e) => full(e.target.value) && push({ date: e.target.value })}
               className="absolute inset-0 opacity-0 cursor-pointer" />
           </label>
           <button type="button" aria-label="Next" disabled={period.to >= today} onClick={() => step(1)} className={btn}><ChevronRight className="w-base h-base" aria-hidden="true" /></button>

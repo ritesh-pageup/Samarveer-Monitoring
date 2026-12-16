@@ -2,7 +2,7 @@
 import { useRouter } from 'next/navigation';
 import { useMemo, useState, useTransition } from 'react';
 import { AlertTriangle, Check, Copy, KeyRound, Search, X } from 'lucide-react';
-import { archiveDeviceAction, requestScreenshotAction, saveDeviceAction, toggleDeviceAction } from '@/app/actions';
+import { archiveDeviceAction, requestScreenshotAction, restoreDeviceAction, saveDeviceAction, toggleDeviceAction } from '@/app/actions';
 import { toast } from './Toaster';
 
 // Device actions + dialogs shared by the Devices grid and the device detail page
@@ -182,11 +182,22 @@ export function useDeviceActions({ employees, afterArchive } = {}) {
         router.refresh();
       },
     }),
+    restore: (d) => setConfirm({
+      title: `Restore ${d.pcName}?`,
+      body: d.archived ? (
+        <>
+          <p>The PC comes back in the Devices list, and its agent may register again.</p>
+          <p>Archiving revoked its old token, so install the agent on the PC again (install-agent.cmd) to resume monitoring.{d.employeeName ? ` It is still assigned to ${d.employeeName}.` : ''}</p>
+        </>
+      ) : <p>Monitoring resumes: the agent can report again from its next heartbeat.{d.employeeName ? ` It is still assigned to ${d.employeeName}.` : ''}</p>,
+      confirmLabel: 'Restore',
+      onConfirm: async () => report(await restoreDeviceAction(d.id)),
+    }),
     archive: (d) => setConfirm({
       title: `Archive ${d.pcName}?`,
       body: (
         <>
-          <p>The PC disappears from every list, and its agent can no longer report or register again.</p>
+          <p>The PC moves to Devices → Archived &amp; disabled, and its agent can no longer report or register again until you restore it there.</p>
           <p>Its history stays for reports and the audit log. Uninstall the agent from the PC first (Uninstall code).</p>
         </>
       ),

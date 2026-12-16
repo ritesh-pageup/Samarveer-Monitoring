@@ -163,7 +163,7 @@ export async function assignmentHistory(pool, employeeId) {
     pool.query(
       `SELECT a.at, a.action, a.target_id, a.details, a.actor_username, e.name AS actor_name
          FROM monitoring.audit_log a LEFT JOIN public.employees e ON e.id = a.actor_employee_id
-        WHERE a.action IN ('device_reassign', 'device_unassign', 'device_uninstall_authorized', 'device_archive') AND a.target_type = 'device'
+        WHERE a.action IN ('device_reassign', 'device_unassign', 'device_uninstall_authorized', 'device_archive', 'device_restore') AND a.target_type = 'device'
           AND a.target_id IN (SELECT device_id FROM monitoring.device_assignments WHERE employee_id = $1)`,
       [employeeId]
     ),

@@ -1,4 +1,5 @@
 'use client';
+import { openPicker } from '@/lib/datePicker';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useRef, useState, useTransition } from 'react';
@@ -25,7 +26,7 @@ export function DayPicker({ day, today, label }) {
       <label className="relative flex items-center gap-sm px-md border-x border-light-border font-label text-label-lg text-light-text cursor-pointer whitespace-nowrap">
         <CalendarDays className="w-base h-base text-light-text-muted" aria-hidden="true" />{label}
         <ChevronDown className="w-base h-base text-light-text-muted" aria-hidden="true" />
-        <input type="date" aria-label="Day" value={day} max={today} onChange={(e) => /^\d{4}-\d{2}-\d{2}$/.test(e.target.value) && go(e.target.value)}
+        <input type="date" onClick={openPicker} aria-label="Day" value={day} max={today} onChange={(e) => /^\d{4}-\d{2}-\d{2}$/.test(e.target.value) && go(e.target.value)}
           className="absolute inset-0 opacity-0 cursor-pointer" />
       </label>
       <button type="button" aria-label="Next day" disabled={day >= today} onClick={() => go(addDay(day, 1))} className={btn}><ChevronRight className="w-base h-base" aria-hidden="true" /></button>
@@ -197,10 +198,10 @@ export function PerfPicker({ mode, anchor, from, to, today, label, canNext }) {
       </div>
       {mode === 'custom' ? (
         <span className="inline-flex items-center gap-sm">
-          <input type="date" aria-label="From" className={box} value={range.from} max={to < today ? to : today}
+          <input type="date" onClick={openPicker} aria-label="From" className={box} value={range.from} max={to < today ? to : today}
             onChange={(e) => { const f = e.target.value; setRange((r) => ({ ...r, from: f })); if (fullDate(f)) go({ from: f, to: f > to ? f : to }); }} />
           <span className="font-body text-body-sm text-light-text-muted">to</span>
-          <input type="date" aria-label="To" className={box} value={range.to} min={from} max={today}
+          <input type="date" onClick={openPicker} aria-label="To" className={box} value={range.to} min={from} max={today}
             onChange={(e) => { const t = e.target.value; setRange((r) => ({ ...r, to: t })); if (fullDate(t)) go({ from: t < from ? t : from, to: t }); }} />
         </span>
       ) : (
@@ -209,7 +210,7 @@ export function PerfPicker({ mode, anchor, from, to, today, label, canNext }) {
           <label className="relative flex items-center gap-sm px-md border-x border-light-border font-label text-label-lg text-light-text cursor-pointer whitespace-nowrap">
             <CalendarDays className="w-base h-base text-light-text-muted" aria-hidden="true" />{label}
             <ChevronDown className="w-base h-base text-light-text-muted" aria-hidden="true" />
-            <input type="date" aria-label="Pick a day in the period" value={anchor} max={today}
+            <input type="date" onClick={openPicker} aria-label="Pick a day in the period" value={anchor} max={today}
               onChange={(e) => /^\d{4}-\d{2}-\d{2}$/.test(e.target.value) && go({ day: e.target.value })}
               className="absolute inset-0 opacity-0 cursor-pointer" />
           </label>

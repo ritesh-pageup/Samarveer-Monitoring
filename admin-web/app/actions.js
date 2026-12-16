@@ -2,7 +2,7 @@
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import {
-  acknowledgeAlert, acknowledgePersonAlert, archiveDevice, audit, forgetAlertsCount, reassignDevice, requestScreenshot, saveSettings,
+  acknowledgeAlert, acknowledgePersonAlert, archiveDevice, audit, restoreDevice, forgetAlertsCount, reassignDevice, requestScreenshot, saveSettings,
   setDeviceDisabled, unassignDevice, updateDeviceDetails,
 } from '@monitoring/core';
 import { pool } from '@/lib/server';
@@ -38,6 +38,11 @@ export async function toggleDeviceAction(deviceId, disable) {
 
 export async function archiveDeviceAction(deviceId) {
   return run((actor) => archiveDevice(pool, String(deviceId), actor), 'Device archived');
+}
+
+export async function restoreDeviceAction(deviceId) {
+  return run((actor) => restoreDevice(pool, String(deviceId), actor),
+    (r) => (r.wasArchived ? 'Device restored. Install the agent on it again to resume monitoring.' : 'Device restored'));
 }
 
 export async function requestScreenshotAction(deviceId) {

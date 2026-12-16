@@ -64,11 +64,15 @@ export async function registerDevice(pool, body) {
               status = CASE WHEN monitoring.devices.status = 'disabled' THEN 'disabled' ELSE 'online' END,
               last_seen = NOW(),
               updated_at = NOW()
-       RETURNING id, status, (xmax = 0) AS created`,
+       RETURNING id, status, archived_at, (xmax = 0) AS created`,
       [machineGuid, machineName, osVersion, agentVersion, windowsUser, sha256(token)]
     );
     const device = rows[0];
-    if (device.status === 'disabled') throw unauthorized('Device is disabled');
+    if (device.status === 'disabled') {
+      throw unauthorized(device.archived_at
+        ? 'This PC was archived in the panel: restore it in Devices > Archived & disabled, then install again'
+        : 'This PC is disabled in the panel: restore it in Devices > Archived & disabled, then install again');
+    }
 
     const current = await db.query(
       `SELECT employee_id FROM monitoring.device_assignments

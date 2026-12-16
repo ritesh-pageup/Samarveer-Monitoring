@@ -67,6 +67,55 @@ export async function archiveDevice(pool, deviceId, actor) {
   });
 }
 
+/**
+ * Restore an archived or disabled PC: back in the lists as 'offline', and its agent may report / re-register again.
+ * An archived PC's old token was revoked, so its agent has to be installed again (that re-registers it). The current
+ * assignment, if any, is kept. Audited as device_restore.
+ */
+export async function restoreDevice(pool, deviceId, actor) {
+  deviceId = checkId(deviceId);
+  return withTransaction(pool, async (db) => {
+    const { rows: [d] } = await db.query(
+      `UPDATE monitoring.devices d
+          SET archived_at = NULL, status = 'offline', updated_at = NOW()
+         FROM (SELECT id, archived_at FROM monitoring.devices WHERE id = $1 FOR UPDATE) old
+        WHERE d.id = old.id AND (d.archived_at IS NOT NULL OR d.status = 'disabled')
+        RETURNING d.machine_name, old.archived_at IS NOT NULL AS was_archived`,
+      [deviceId]
+    );
+    if (!d) {
+      const exists = await db.query('SELECT 1 FROM monitoring.devices WHERE id = $1', [deviceId]);
+      if (!exists.rowCount) throw notFound('Device not found');
+      throw badRequest('This PC is not archived or disabled');
+    }
+    await audit(db, actor, 'device_restore', {
+      targetType: 'device', targetId: deviceId, details: { machine: d.machine_name, from: d.was_archived ? 'archived' : 'disabled' },
+    });
+    return { restored: true, wasArchived: d.was_archived };
+  });
+}
+
+/** Archived and disabled PCs, for the Devices page's "Archived & disabled" section. Newest change first. */
+export async function removedDevices(pool) {
+  const { rows } = await pool.query(
+    `SELECT d.id, d.machine_name, d.os_version, d.agent_version, d.last_seen, d.uninstalled_at, d.archived_at, d.updated_at,
+            d.archived_at IS NOT NULL AS archived,
+            e.id AS employee_id, e.name AS employee_name, e.employee_no,
+            (SELECT a.at FROM monitoring.audit_log a
+              WHERE a.target_type = 'device' AND a.target_id = d.id AND a.action IN ('device_disable', 'device_archive')
+              ORDER BY a.at DESC LIMIT 1) AS removed_at,
+            (SELECT COALESCE(ae.name, a.actor_username) FROM monitoring.audit_log a LEFT JOIN public.employees ae ON ae.id = a.actor_employee_id
+              WHERE a.target_type = 'device' AND a.target_id = d.id AND a.action IN ('device_disable', 'device_archive')
+              ORDER BY a.at DESC LIMIT 1) AS removed_by
+       FROM monitoring.devices d
+       LEFT JOIN monitoring.device_assignments da ON da.device_id = d.id AND da.valid_to IS NULL
+       LEFT JOIN public.employees e ON e.id = da.employee_id
+      WHERE d.archived_at IS NOT NULL OR d.status = 'disabled'
+      ORDER BY COALESCE(d.archived_at, d.updated_at) DESC`
+  );
+  return rows;
+}
+
 /** Ask the PC for one screenshot now: delivered in its next heartbeat (within ~15 s). Assigned, online PCs only. */
 export async function requestScreenshot(pool, deviceId, actor) {
   deviceId = checkId(deviceId);

@@ -1,4 +1,5 @@
 'use client';
+import { openPicker } from '@/lib/datePicker';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { ChevronDown, RotateCcw, Search } from 'lucide-react';
@@ -27,10 +28,10 @@ export function PeriodTabs({ params, tab, from, to, today }) {
     <div className="flex flex-wrap items-center gap-sm no-print">
       {tab === 'custom' && (
         <span className="inline-flex items-center gap-sm">
-          <input type="date" aria-label="From" className={box} value={range.from} max={to < today ? to : today}
+          <input type="date" onClick={openPicker} aria-label="From" className={box} value={range.from} max={to < today ? to : today}
             onChange={(e) => { const f = e.target.value; setRange((r) => ({ ...r, from: f })); if (fullDate(f)) push({ period: 'custom', from: f, to: f > to ? f : to }); }} />
           <span className="font-body text-body-sm text-light-text-muted">to</span>
-          <input type="date" aria-label="To" className={box} value={range.to} min={from} max={today}
+          <input type="date" onClick={openPicker} aria-label="To" className={box} value={range.to} min={from} max={today}
             onChange={(e) => { const t = e.target.value; setRange((r) => ({ ...r, to: t })); if (fullDate(t)) push({ period: 'custom', from: t < from ? t : from, to: t }); }} />
         </span>
       )}

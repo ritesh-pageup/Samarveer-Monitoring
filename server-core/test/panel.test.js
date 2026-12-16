@@ -33,6 +33,28 @@ test('archive: hidden from lists, token dead, re-register refused, history kept'
   await assert.rejects(core.registerDevice(pool, { machineGuid: 'p-arch', machineName: 'PC-ARCH' }), { statusCode: 401 });
   await assert.rejects(core.archiveDevice(pool, reg.deviceId, actor), { statusCode: 404 }, 'only once');
   assert.equal(await audits(reg.deviceId, 'device_archive'), 1);
+
+  // Archived & disabled section, then Restore: listed again, and the installer can register it again.
+  assert.equal((await core.removedDevices(pool)).find((d) => d.id === reg.deviceId)?.archived, true);
+  assert.deepEqual(await core.restoreDevice(pool, reg.deviceId, actor), { restored: true, wasArchived: true });
+  assert.equal((await core.removedDevices(pool)).some((d) => d.id === reg.deviceId), false);
+  assert.equal((await core.listDevices(pool)).some((d) => d.id === reg.deviceId), true);
+  const again = await core.registerDevice(pool, { machineGuid: 'p-arch', machineName: 'PC-ARCH' });
+  assert.equal(again.deviceId, reg.deviceId, 'same device, history kept');
+  await core.authenticateDevice(pool, `Bearer ${again.deviceToken}`);
+  await assert.rejects(core.restoreDevice(pool, reg.deviceId, actor), { statusCode: 400 }, 'nothing to restore');
+  assert.equal(await audits(reg.deviceId, 'device_restore'), 1);
+});
+
+test('restore a disabled PC: re-enabled, its token works again', async () => {
+  const reg = await core.registerDevice(pool, { machineGuid: 'p-dis-r', machineName: 'PC-DIS-R' });
+  await core.setDeviceDisabled(pool, reg.deviceId, true, actor);
+  await assert.rejects(core.registerDevice(pool, { machineGuid: 'p-dis-r', machineName: 'PC-DIS-R' }), /disabled in the panel/);
+  const row = (await core.removedDevices(pool)).find((d) => d.id === reg.deviceId);
+  assert.equal(row?.archived, false);
+  assert.ok(row.removed_at, 'when it was disabled, from the audit log');
+  assert.deepEqual(await core.restoreDevice(pool, reg.deviceId, actor), { restored: true, wasArchived: false });
+  await core.authenticateDevice(pool, `Bearer ${reg.deviceToken}`);
 });
 
 test('request screenshot: only assigned + online, once per request, rate-limited, audited', async () => {

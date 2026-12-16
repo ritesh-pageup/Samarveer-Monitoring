@@ -49,6 +49,8 @@ public sealed class MonitorServiceLifetime : WindowsServiceLifetime
         };
         if (type is not null)
         {
+            if (type == EventTypes.Lock) _tracker.LockedWindowsSessionId = change.SessionId;
+            else if (type == EventTypes.Logoff) _tracker.LockedWindowsSessionId = -1;
             _tracker.Record(type, new() { ["windowsSessionId"] = change.SessionId, ["windowsUser"] = ActiveUser.ForSession(change.SessionId) });
         }
         base.OnSessionChange(change);

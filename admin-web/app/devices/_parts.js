@@ -137,3 +137,13 @@ export function CardMenu({ device, canRequest }) {
     </div>
   );
 }
+
+/** "Restore" on a row of Archived & disabled: confirm, then back in the list. */
+export function RestoreButton({ device }) {
+  return (
+    <button type="button" onClick={() => fire('restore', device)}
+      className="inline-flex items-center gap-xs px-md py-xs rounded-md bg-light-surface border border-light-border font-label text-label-md text-light-text hover:bg-light-surface-muted">
+      <RotateCcw className="w-[14px] h-[14px]" aria-hidden="true" />Restore
+    </button>
+  );
+}

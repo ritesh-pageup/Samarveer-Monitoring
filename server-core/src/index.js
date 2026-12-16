@@ -29,7 +29,7 @@ export {
 export { assertEnv, checkEnv } from './config.js';
 export { startWorker } from './worker.js';
 export { createUninstallCode, verifyUninstallCode, UNINSTALL_CODE_MINUTES, UNINSTALL_CODE_MAX_FAILS } from './uninstall.js';
-export { updateDeviceDetails, archiveDevice, requestScreenshot, takeCaptureRequest, deviceSessions, deviceEvents, recentStateChanges, MAX_TAGS } from './panel.js';
+export { updateDeviceDetails, archiveDevice, restoreDevice, removedDevices, requestScreenshot, takeCaptureRequest, deviceSessions, deviceEvents, recentStateChanges, MAX_TAGS } from './panel.js';
 export { dashboardOverview, searchIndex, statusGroup, compareVersions, PRODUCTIVITY_TARGET, IDLE_ALERT_MINUTES, LOW_PRODUCTIVITY, TIMELINE_HOURS } from './overview.js';
 export { peopleList, employeeDay } from './people.js';
 export { employeePerformance, devicePerformance, loadEmployeeDays, loadDeviceDays, resolvePerfPeriod, lateAfterMinutes, MAX_PERF_DAYS } from './performance.js';

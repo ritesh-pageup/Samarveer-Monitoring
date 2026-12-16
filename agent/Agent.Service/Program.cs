@@ -40,6 +40,7 @@ builder.Services.AddHostedService<ScreenshotUploader>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<HelperHost>());
 builder.Services.AddHostedService<ScreenshotWorker>();
 builder.Services.AddHostedService<IdleMonitor>();
+builder.Services.AddHostedService<LockReconciler>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<LiveCoordinator>());
 builder.Services.AddHostedService(sp => sp.GetRequiredService<SessionTracker>());
 
