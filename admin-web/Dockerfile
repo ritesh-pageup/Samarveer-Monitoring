@@ -28,6 +28,8 @@ RUN mkdir -p /migrate/server-core/src && cp server-core/src/db.js server-core/sr
 FROM node:22-bookworm-slim AS run
 WORKDIR /app
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 PORT=3100 HOSTNAME=0.0.0.0
+# Marks the deployed image: only here may a production server run the background worker (see instrumentation.js).
+ENV MONITORING_CONTAINER=1
 # Standalone output keeps the folder layout relative to outputFileTracingRoot (the Monitoring folder).
 COPY --from=build --chown=node:node /app/admin-web/.next/standalone ./
 COPY --from=build --chown=node:node /app/admin-web/.next/static ./admin-web/.next/static

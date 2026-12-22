@@ -16,7 +16,8 @@ public static partial class IdleInfo
         if (!GetLastInputInfo(ref info)) return new(HelperProtocol.StatusFailed, 0);
         // Both are 32-bit millisecond tick counts; unsigned subtraction handles the ~49.7-day wrap.
         var idle = unchecked((uint)Environment.TickCount - info.dwTime);
-        return new(HelperProtocol.StatusOk, idle);
+        // The top byte also says whether a meeting or video keeps the user busy (see MediaActivity).
+        return new(HelperProtocol.StatusOk, HelperProtocol.PackIdle(idle, MediaActivity.Query()));
     }
 
     [StructLayout(LayoutKind.Sequential)]

@@ -7,7 +7,8 @@ namespace Samarveer.Monitoring.Shared;
 ///
 /// Request  (service → helper): byte Command, int MaxWidth, int JpegQuality
 /// Capture response: byte Status, int Width, int Height, long CapturedAtUnixMs, int Length, byte[Length]
-/// Idle response:    byte Status, long IdleMilliseconds (time since the last keyboard/mouse input)
+/// Idle response:    byte Status, long IdleMilliseconds (time since the last keyboard/mouse input; the top byte
+///                   carries Media* flags, see PackIdle: an older helper simply leaves them 0)
 /// Live start/stop/status: response is an IdleResponse whose second field holds LiveFlag* bits
 /// </summary>
 public static class HelperProtocol
@@ -32,6 +33,15 @@ public static class HelperProtocol
     public const long LiveFlagSignaling = 1;  // connected to the KVS channel as master
     public const long LiveFlagStreaming = 2;  // a viewer is receiving video
     public const int MaxLiveConfigBytes = 64 * 1024;
+
+    /// <summary>In the idle response's top byte: what keeps the user busy without keyboard/mouse input.</summary>
+    public const int MediaMicrophone = 1; // an app is using the microphone (a call or meeting, even when muted)
+    public const int MediaCamera = 2;     // an app is using the camera
+    public const int MediaDisplay = 4;    // an app asks Windows to keep the screen on (video playing, presenting)
+    private const long IdleMask = (1L << 56) - 1;
+
+    public static long PackIdle(long idleMilliseconds, int media) => (Math.Clamp(idleMilliseconds, 0, IdleMask)) | ((long)(media & 0x7F) << 56);
+    public static (long IdleMilliseconds, int Media) UnpackIdle(long value) => (value & IdleMask, (int)((value >> 56) & 0x7F));
 
     public const byte StatusOk = 0;
     public const byte StatusFailed = 1;

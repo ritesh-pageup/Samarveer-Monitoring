@@ -70,8 +70,8 @@ export default function HelpPage() {
           <Section id="numbers" icon={Timer} title="What the numbers mean">
             <ul className="grid grid-cols-1 md:grid-cols-2 gap-md">
               {[
-                ['Active', 'Keyboard or mouse used.'],
-                ['Idle', `No input for ${idleText} or more (the whole gap counts as idle).`],
+                ['Active', 'Keyboard or mouse used, or in a call / meeting (microphone or camera in use) or watching a video (agent 0.5.3+).'],
+                ['Idle', `No input, meeting or video for ${idleText} or more (the whole gap counts as idle).`],
                 ['Time at work', 'Active + idle.'],
                 ['Productivity', `Active ÷ time at work. Target: ${PRODUCTIVITY_TARGET}%.`],
                 ['Break', 'Locked or signed out between the first and last moment at work that day.'],

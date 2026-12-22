@@ -34,16 +34,39 @@ function Axis({ ticks, max, height }) {
   );
 }
 
-function Labels({ cols }) {
+// Many columns (a month): no text inside columns (it can't fit and pushed the bars out of line with the dates);
+// values, "No work" and "Not yet" move to the hover tooltip, and dates become "21" over "M".
+const DENSE = 14;
+const isDay = (k) => /^\d{4}-\d{2}-\d{2}$/.test(String(k));
+const rowCls = (dense) => `flex justify-around ${dense ? 'gap-[2px] px-0' : 'gap-xs px-xs'}`;
+const colCls = (dense) => `flex-1 min-w-0 ${dense ? '' : 'max-w-[64px]'}`;
+
+function Labels({ cols, dense }) {
   return (
-    <div className="flex justify-around gap-xs px-xs pt-xs">
-      {cols.map((c) => (
-        <span key={c.key} className={`flex-1 max-w-[64px] text-center font-body text-[11px] whitespace-nowrap ${c.bold ? 'font-semibold text-light-text' : 'text-light-text-muted'}`}>
-          {c.label}{c.sub && <span className="block text-[10px] font-normal text-light-text-muted">{c.sub}</span>}
-        </span>
-      ))}
+    <div className={`${rowCls(dense)} pt-xs`}>
+      {cols.map((c) => {
+        const day = dense && isDay(c.key) ? new Date(`${c.key}T00:00:00Z`) : null;
+        return (
+          <span key={c.key} className={`${colCls(dense)} text-center font-body text-[11px] whitespace-nowrap ${c.bold ? 'font-semibold text-light-text' : 'text-light-text-muted'}`}>
+            {day ? (
+              <>
+                <span className={`block mx-auto max-w-[20px] rounded tabular-nums ${c.bold ? 'bg-light-text text-light-surface' : ''}`}>{day.getUTCDate()}</span>
+                <span className="block text-[10px] font-normal text-light-text-muted">{day.toLocaleDateString('en-GB', { timeZone: 'UTC', weekday: 'narrow' })}</span>
+              </>
+            ) : (
+              <>{c.label}{c.sub && <span className="block text-[10px] font-normal text-light-text-muted">{c.sub}</span>}</>
+            )}
+          </span>
+        );
+      })}
     </div>
   );
+}
+
+/** What an empty column shows: its text when there is room; in a dense chart a faint mark (tooltip has the text). */
+function Empty({ text, dense }) {
+  if (!dense) return <span className="mb-xs font-body text-[11px] text-light-text-muted whitespace-nowrap">{text}</span>;
+  return text === 'Not yet' ? null : <span className="mb-[2px] w-[60%] max-w-[14px] h-[2px] rounded-full bg-light-text-muted/30" aria-hidden="true" />;
 }
 
 /** Stacked bars (seconds) with an optional dashed "last period" box beside each. cols: [{ key, label, sub, bold, parts:[[sec, cls]], total, ghost, empty }] */
@@ -52,31 +75,32 @@ export function StackedBars({ cols, step = 7200 }) {
   const maxSec = Math.max(step, ...cols.map((c) => Math.max(c.total, c.ghost ?? 0)));
   const max = Math.ceil(maxSec / step) * step;
   const ticks = []; for (let v = 0; v <= max; v += step) ticks.push([v, `${v / 3600}h`]);
+  const dense = cols.length > DENSE;
   return (
     <div className="flex gap-sm overflow-x-auto pt-sm">
       <Axis ticks={ticks} max={max} height={H} />
       <div className="relative flex-1 min-w-[420px]">
         <div className="relative border-b border-light-border" style={{ height: H }}>
           {ticks.filter(([v]) => v > 0).map(([v, l]) => <span key={l} className="absolute inset-x-0 border-t border-light-border/70" style={{ top: `${100 - (v * 100) / max}%` }} aria-hidden="true" />)}
-          <div className="absolute inset-0 flex items-end justify-around gap-xs px-xs">
+          <div className={`absolute inset-0 flex items-end ${rowCls(dense)}`}>
             {cols.map((c) => (
-              <div key={c.key} className="relative flex-1 max-w-[64px] h-full flex items-end justify-center gap-[3px]" title={c.title}>
-                {c.empty ? <span className="mb-xs font-body text-[11px] text-light-text-muted whitespace-nowrap">{c.empty}</span> : (
+              <div key={c.key} className={`relative ${colCls(dense)} h-full flex items-end justify-center gap-[2px]`} title={c.title ?? `${c.label}: ${c.empty ?? dur(c.total)}`}>
+                {c.empty ? <Empty text={c.empty} dense={dense} /> : (
                   <>
-                    <div className="relative w-[42%] h-full flex flex-col justify-end items-center">
-                      {c.total > 0 && <span className="mb-[2px] font-label text-[11px] text-light-text whitespace-nowrap">{dur(c.total)}</span>}
+                    <div className={`relative ${dense ? 'w-[55%] max-w-[16px]' : 'w-[42%]'} h-full flex flex-col justify-end items-center`}>
+                      {!dense && c.total > 0 && <span className="mb-[2px] font-label text-[11px] text-light-text whitespace-nowrap">{dur(c.total)}</span>}
                       <div className="w-full flex flex-col-reverse rounded-t-sm overflow-hidden" style={{ height: `${(c.total * 100) / max}%` }}>
                         {c.parts.filter(([s]) => s > 0).map(([s, cls], i) => <span key={i} className={cls} style={{ height: `${(s * 100) / (c.total || 1)}%` }} />)}
                       </div>
                     </div>
-                    {c.ghost !== undefined && <span className="w-[30%] border border-dashed border-light-text-muted/60 rounded-t-sm bg-light-surface-muted/50" style={{ height: `${(Math.max(0, c.ghost) * 100) / max}%` }} aria-hidden="true" />}
+                    {c.ghost !== undefined && <span className={`${dense ? 'w-[30%] max-w-[9px]' : 'w-[30%]'} border border-dashed border-light-text-muted/60 rounded-t-sm bg-light-surface-muted/50`} style={{ height: `${(Math.max(0, c.ghost) * 100) / max}%` }} aria-hidden="true" />}
                   </>
                 )}
               </div>
             ))}
           </div>
         </div>
-        <Labels cols={cols} />
+        <Labels cols={cols} dense={dense} />
       </div>
     </div>
   );
@@ -85,29 +109,30 @@ export function StackedBars({ cols, step = 7200 }) {
 /** Two bars per column (this period, last period), percent. cols: [{ key, label, sub, bold, value, prev, empty }] */
 export function PairBars({ cols }) {
   const H = 240;
+  const dense = cols.length > DENSE;
   return (
     <div className="flex gap-sm overflow-x-auto pt-sm">
       <Axis ticks={[[100, '100%'], [75, '75%'], [50, '50%'], [25, '25%'], [0, '0%']]} max={100} height={H} />
       <div className="relative flex-1 min-w-[420px]">
         <div className="relative border-b border-light-border" style={{ height: H }}>
           {[25, 50, 75, 100].map((v) => <span key={v} className="absolute inset-x-0 border-t border-light-border/70" style={{ top: `${100 - v}%` }} aria-hidden="true" />)}
-          <div className="absolute inset-0 flex items-end justify-around gap-xs px-xs">
+          <div className={`absolute inset-0 flex items-end ${rowCls(dense)}`}>
             {cols.map((c) => (
-              <div key={c.key} className="relative flex-1 max-w-[64px] h-full flex items-end justify-center gap-[3px]" title={`${c.label}: ${pctText(c.value)}${c.prev !== null && c.prev !== undefined ? ` · before ${pctText(c.prev)}` : ''}`}>
-                {c.empty ? <span className="mb-xs font-body text-[11px] text-light-text-muted whitespace-nowrap">{c.empty}</span> : (
+              <div key={c.key} className={`relative ${colCls(dense)} h-full flex items-end justify-center gap-[2px]`} title={`${c.label}: ${c.empty ?? pctText(c.value)}${!c.empty && c.prev !== null && c.prev !== undefined ? ` · before ${pctText(c.prev)}` : ''}`}>
+                {c.empty ? <Empty text={c.empty} dense={dense} /> : (
                   <>
-                    <div className="w-[42%] h-full flex flex-col justify-end items-center">
-                      {c.value !== null && <span className="mb-[2px] font-label text-[11px] text-light-text whitespace-nowrap">{pctText(c.value)}</span>}
+                    <div className={`${dense ? 'w-[45%] max-w-[14px]' : 'w-[42%]'} h-full flex flex-col justify-end items-center`}>
+                      {!dense && c.value !== null && <span className="mb-[2px] font-label text-[11px] text-light-text whitespace-nowrap">{pctText(c.value)}</span>}
                       <span className="w-full rounded-t-sm bg-[#1D4ED8]" style={{ height: `${c.value ?? 0}%` }} />
                     </div>
-                    <span className="w-[42%] rounded-t-sm bg-[#D0D5DD]" style={{ height: `${c.prev ?? 0}%` }} aria-hidden="true" />
+                    <span className={`${dense ? 'w-[35%] max-w-[10px]' : 'w-[42%]'} rounded-t-sm bg-[#D0D5DD]`} style={{ height: `${c.prev ?? 0}%` }} aria-hidden="true" />
                   </>
                 )}
               </div>
             ))}
           </div>
         </div>
-        <Labels cols={cols} />
+        <Labels cols={cols} dense={dense} />
       </div>
     </div>
   );

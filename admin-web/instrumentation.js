@@ -1,7 +1,7 @@
 // Runs once when the Next.js server starts (https://nextjs.org/docs/app/guides/instrumentation):
 // 1. check the configuration and refuse to start a production server that is missing required settings
 //    (values are never logged, only variable names);
-// 2. start the background worker in this process (RUN_WORKER, default on): events queue -> Postgres, offline
+// 2. start the background worker in this process (RUN_WORKER, default on; never in a local `next start`): events queue -> Postgres, offline
 //    sweeper, time rollup, 24 h screenshot purge, stale live views. A Postgres advisory lock keeps exactly one
 //    active copy across all instances, so scaling admin-web out is safe. The app must keep running (no scale
 //    to zero): set min replicas >= 1.
@@ -20,7 +20,14 @@ export async function register() {
       globalThis.__monSettings.unref?.();
     }
 
-    if (process.env.RUN_WORKER !== 'false' && !globalThis.__monWorker) {
+    // A production server outside the deployed image (`npm start` on a PC with .env.production.local) must not run
+    // the worker: it would take the lock from the Azure app, and while it can't read the queue, or its PC sleeps,
+    // no events are written for any PC. RUN_WORKER=always overrides this (e.g. a non-Docker host).
+    const localProd = process.env.NODE_ENV === 'production' && !process.env.MONITORING_CONTAINER && process.env.RUN_WORKER !== 'always';
+    if (localProd && process.env.RUN_WORKER !== 'false') {
+      console.log('[admin-web] local production server: the background worker is off (it runs in the deployed app)');
+    }
+    if (process.env.RUN_WORKER !== 'false' && !localProd && !globalThis.__monWorker) {
       const { startWorker } = await import('@monitoring/core/worker');
       // Not awaited: the worker runs alongside the server, it must not delay start-up.
       globalThis.__monWorker = startWorker({ name: 'admin-web worker' });

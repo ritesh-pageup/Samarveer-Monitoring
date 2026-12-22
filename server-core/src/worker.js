@@ -14,7 +14,9 @@ import { sweepLiveSessions } from './live.js';
  * It runs either inside admin-web (started from instrumentation.js, one deployment) or as consumer/worker.js.
  * Only ONE copy may be active, however many processes start it: each one tries to take a Postgres advisory
  * lock on its own connection; the holder works, the others retry every 30 s and take over if the holder dies
- * (its connection drops, so Postgres releases the lock).
+ * (its connection drops, so Postgres releases the lock). A copy that cannot read the events queue (e.g. a local
+ * `next start` against production without AWS access) gives the lock up and waits UNHEALTHY_RETRY_MS, so it can't
+ * keep the healthy copy from writing events.
  *
  * Env: DATABASE_URL, DB_SSL_MODE/DB_SSL_CA, AWS_REGION, SQS_QUEUE_URL (optional: without it only the sweeps
  * run), S3_BUCKET (optional: without it no purge), SWEEP_INTERVAL_MS, ROLLUP_INTERVAL_MS, PURGE_INTERVAL_MS.
@@ -23,6 +25,7 @@ import { sweepLiveSessions } from './live.js';
 export function startWorker({ env = process.env, log = console, name = 'worker' } = {}) {
   const LOCK_SQL = `SELECT pg_try_advisory_lock(hashtext('samarveer-monitoring-worker')) AS ok`;
   const RETRY_MS = 30000;
+  const UNHEALTHY_RETRY_MS = Number(env.WORKER_UNHEALTHY_RETRY_MS || 300000);
   let stopped = false;
   let lockClient = null;
   let active = null; // { stop } while this process is the active worker
@@ -53,12 +56,12 @@ export function startWorker({ env = process.env, log = console, name = 'worker' 
     // A dead connection isn't always reported: ping it, so a half-open socket can't hide a lost lock.
     checkTimer = setInterval(() => { lockClient?.query('SELECT 1').catch((err) => lose(`lock check failed (${err.message})`)); }, RETRY_MS);
     log.log(`[${name}] this process is the active worker`);
-    active = runLoops({ env, log, name });
+    active = runLoops({ env, log, name, onUnhealthy: (why) => lose(why, UNHEALTHY_RETRY_MS) });
   };
 
-  const lose = (why) => {
+  const lose = (why, retryMs = 5000) => {
     if (!lockClient) return;
-    log.warn(`[${name}] ${why}: pausing the worker and retrying`);
+    log.warn(`[${name}] ${why}: pausing the worker and retrying in ${Math.round(retryMs / 1000)} s`);
     clearInterval(checkTimer);
     const c = lockClient;
     lockClient = null;
@@ -66,7 +69,7 @@ export function startWorker({ env = process.env, log = console, name = 'worker' 
     const a = active;
     active = null;
     a?.stop().catch(() => {});
-    if (!stopped && !retryTimer) retryTimer = setTimeout(tryLead, 5000);
+    if (!stopped && !retryTimer) retryTimer = setTimeout(tryLead, retryMs);
   };
 
   tryLead();
@@ -87,7 +90,7 @@ export function startWorker({ env = process.env, log = console, name = 'worker' 
 }
 
 /** The work itself, on its own small pool (so it never competes with web requests for connections). */
-function runLoops({ env, log, name }) {
+function runLoops({ env, log, name, onUnhealthy }) {
   const pool = createPool({ ...env, PG_POOL_MAX: env.WORKER_PG_POOL_MAX || '3' });
   const abort = new AbortController();
   const timers = [];
@@ -140,8 +143,13 @@ function runLoops({ env, log, name }) {
   let polling = Promise.resolve();
   if (env.SQS_QUEUE_URL) {
     log.log(`[${name}] polling the events queue`);
-    polling = pollQueue({ sqs: createSqsClient(env), pool, queueUrl: env.SQS_QUEUE_URL, signal: abort.signal, log })
-      .catch((err) => log.error(`[${name}] queue polling stopped`, err.message));
+    // Any end of the loop other than stop() means events are no longer written: hand the lock over.
+    // (Deferred: onUnhealthy -> lose() -> stop() awaits this same promise.)
+    let told = false;
+    const unhealthy = (why) => { if (told) return; told = true; setTimeout(() => onUnhealthy?.(why), 0); };
+    polling = pollQueue({ sqs: createSqsClient(env), pool, queueUrl: env.SQS_QUEUE_URL, signal: abort.signal, log, onUnhealthy: unhealthy })
+      .then(() => { if (!abort.signal.aborted) unhealthy('queue polling ended'); })
+      .catch((err) => { log.error(`[${name}] queue polling stopped`, err.message); unhealthy(`queue polling stopped (${err.message})`); });
   } else {
     log.warn(`[${name}] SQS_QUEUE_URL not set: not polling the events queue`);
   }
