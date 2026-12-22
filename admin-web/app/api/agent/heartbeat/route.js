@@ -1,7 +1,8 @@
 import {
-  agentSettings, authenticateDevice, HEARTBEAT_SECONDS, liveCommandForAgent, liveSettings, recordHeartbeat, takeCaptureRequest, refreshSettings,
+  agentSettings, authenticateDevice, HEARTBEAT_SECONDS, liveCommandForAgent, liveSettings, mergeAgentCommands, previewCommandForAgent,
+  recordHeartbeat, takeCaptureRequest, refreshSettings,
 } from '@monitoring/core';
-import { handle, kvs, pool, readJson } from '@/lib/server';
+import { handle, live, pool, readJson } from '@/lib/server';
 
 export const dynamic = 'force-dynamic';
 
@@ -9,10 +10,12 @@ const UUID = /^[0-9a-f-]{36}$/i;
 
 /**
  * POST /api/agent/heartbeat  (every heartbeatSeconds; Authorization: Bearer <deviceToken>)
- * Body { windowsUser?, agentVersion?, state?: 'running' | 'stopping', liveSessionId?: uuid | null }
+ * Body { windowsUser?, agentVersion?, state?: 'running' | 'stopping', liveSessionId?: uuid | null, livePreviewId?: uuid | null }
  * -> { heartbeatSeconds, screenshotsEnabled, screenshotIntervalSeconds, screenshotMaxWidth, screenshotJpegQuality,
  *      idleThresholdSeconds, liveEnabled, startLive?: { sessionId, signalingUrl, iceServers, maxWidth, fps, targetKbps },
- *      stopLive?: { sessionId }, captureNow?: true }
+ *      stopLive?: { sessionId }, captureNow?: true,
+ *      startPreview?: { previewId, signalingUrl, iceServers, maxWidth, fps, targetKbps }, stopPreview?: { previewId } }
+ * startPreview / stopPreview: the Devices page's card stream (240p), independent of startLive (agent 0.5.4+).
  * captureNow: an admin pressed "Request screenshot" - take one screenshot now (agent 0.4+; older agents ignore it).
  * Goes straight to Postgres (one-row update), not through SQS: it's liveness, so it must be current.
  * Until an admin assigns the PC to an employee, screenshotsEnabled is false (status only) and assigned: false.
@@ -35,12 +38,21 @@ export async function POST(request) {
     };
     if (body?.state !== 'stopping') {
       const agentSession = typeof body?.liveSessionId === 'string' && UUID.test(body.liveSessionId) ? body.liveSessionId.toLowerCase() : null;
+      const agentPreview = typeof body?.livePreviewId === 'string' && UUID.test(body.livePreviewId) ? body.livePreviewId.toLowerCase() : null;
+      let liveCmd = {};
+      let previewCmd = {};
       try {
-        Object.assign(data, await liveCommandForAgent(pool, kvs, device.id, agentSession));
+        liveCmd = await liveCommandForAgent(pool, live, device.id, agentSession);
       } catch (err) {
-        // A KVS/AWS problem must never break the heartbeat; the next one retries.
+        // A live-view server problem must never break the heartbeat; the next one retries.
         console.error('[heartbeat] live command failed:', err.message);
       }
+      try {
+        previewCmd = await previewCommandForAgent(pool, live, device.id, agentPreview);
+      } catch (err) {
+        console.error('[heartbeat] card preview command failed:', err.message);
+      }
+      Object.assign(data, mergeAgentCommands(liveCmd, previewCmd));
       if (device.assigned && await takeCaptureRequest(pool, device.id)) data.captureNow = true;
     }
     return Response.json({ success: true, data });

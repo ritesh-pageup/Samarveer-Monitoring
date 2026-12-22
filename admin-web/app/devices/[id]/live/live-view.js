@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowLeft, Loader2, Maximize2, MonitorOff, Square } from 'lucide-react';
 
-// Live view (design: UI-example LiveView.tsx) on the real KVS WebRTC viewer (moved from app/live/[deviceId]/viewer.js).
+// Live view (design: UI-example LiveView.tsx) on the WebRTC viewer (self-hosted signaling + TURN, or Amazon KVS) (moved from app/live/[deviceId]/viewer.js).
 // Signaling: JSON over the presigned WSS URL, payloads base64(JSON). As VIEWER we send SDP_OFFER / ICE_CANDIDATE.
 const b64 = (obj) => btoa(unescape(encodeURIComponent(JSON.stringify(obj))));
 const unb64 = (s) => JSON.parse(decodeURIComponent(escape(atob(s))));
@@ -68,7 +68,7 @@ export default function LiveView({ device, qualities, initialQuality, relayOnly,
     setRemaining(data.remainingSeconds);
     const sessionId = data.session.id;
 
-    // The PC connects to KVS only when told to, in its next heartbeat (up to ~15 s): wait until it reports ready.
+    // The PC connects to the signaling server only when told to, in its next heartbeat (up to ~15 s): wait until it reports ready.
     setMessage('Waiting for the PC to connect (up to about 15 s)…');
     conn.current = { sessionId, timer: null, ws: { close() {} }, pc: { close() {} } };
     const waitStart = Date.now();
@@ -107,7 +107,7 @@ export default function LiveView({ device, qualities, initialQuality, relayOnly,
           const stats = await pc.getStats();
           stats.forEach((s) => {
             if (s.type === 'candidate-pair' && s.nominated && s.state === 'succeeded') {
-              setRoute(stats.get(s.localCandidateId)?.candidateType === 'relay' ? 'via AWS TURN relay' : 'Direct connection');
+              setRoute(stats.get(s.localCandidateId)?.candidateType === 'relay' ? 'via TURN relay' : 'Direct connection');
             }
           });
         } catch { /* informational */ }

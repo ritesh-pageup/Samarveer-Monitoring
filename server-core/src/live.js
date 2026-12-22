@@ -1,7 +1,6 @@
 import { audit } from './admin.js';
 import { withTransaction } from './db.js';
 import { HttpError, badRequest, notFound } from './errors.js';
-import { connectionConfig, ensureChannel } from './kvs.js';
 import { OFFLINE_AFTER_SECONDS } from './presence.js';
 import { UUID_RE } from './validate.js';
 
@@ -35,21 +34,16 @@ const STALE_LIVE_SECONDS = 45;    // no viewer heartbeat for this long: the view
 export const LIVE_HEARTBEAT_SECONDS = 5;
 const NO_MEDIA_SECONDS = 90;      // requested but video never started: failed
 
-/** The device's KVS signaling channel ARN, created on first use. */
-export async function deviceChannelArn(pool, kvs, deviceId, settings = liveSettings()) {
-  const { rows: [d] } = await pool.query('SELECT kvs_channel_arn FROM monitoring.devices WHERE id = $1', [deviceId]);
-  if (!d) throw notFound('Device not found');
-  if (d.kvs_channel_arn) return d.kvs_channel_arn;
-  const arn = await ensureChannel(kvs, `${settings.channelPrefix}-${deviceId}`);
-  await pool.query('UPDATE monitoring.devices SET kvs_channel_arn = $2 WHERE id = $1', [deviceId, arn]);
-  return arn;
-}
+/**
+ * `live` below is the live provider (liveProvider.js: self-hosted signaling + TURN, or Amazon KVS): it names the
+ * PC's channel and signs the connect URLs. Tests pass null plus fake getMasterConfig / getViewerConfig.
+ */
 
-/** For the agent: connect to its channel as MASTER (presigned URL + ICE servers + encoder settings for quality). */
-export async function masterConfig(pool, kvs, deviceId, settings = liveSettings(), quality = 'standard') {
+/** For the agent: connect to its channel as MASTER (signed URL + ICE servers + encoder settings for quality). */
+export async function masterConfig(pool, live, deviceId, settings = liveSettings(), quality = 'standard') {
   if (!settings.liveEnabled) throw new HttpError(503, 'Live view is disabled');
-  const arn = await deviceChannelArn(pool, kvs, deviceId, settings);
-  const cfg = await connectionConfig(kvs, arn, 'MASTER');
+  const channel = await live.channel(pool, deviceId);
+  const cfg = await live.master(channel);
   return { ...cfg, ...encoderSettings(quality, settings) };
 }
 
@@ -60,9 +54,9 @@ export async function masterConfig(pool, kvs, deviceId, settings = liveSettings(
  *     URL, ICE servers, encoder settings } (fresh each time, so a lost connection self-heals)
  *   - agent serving a session that is no longer active      -> stopLive { sessionId }
  * While a session is active the agent is asked to heartbeat every LIVE_HEARTBEAT_SECONDS.
- * getMasterConfig is injectable for tests (defaults to KVS).
+ * getMasterConfig is injectable for tests (defaults to the live provider).
  */
-export async function liveCommandForAgent(pool, kvs, deviceId, agentSessionId, { settings = liveSettings(), getMasterConfig } = {}) {
+export async function liveCommandForAgent(pool, live, deviceId, agentSessionId, { settings = liveSettings(), getMasterConfig } = {}) {
   const { rows: [active] } = await pool.query(
     `SELECT id, quality FROM monitoring.live_sessions WHERE device_id = $1 AND status IN ('requested', 'live')`,
     [deviceId]
@@ -75,7 +69,7 @@ export async function liveCommandForAgent(pool, kvs, deviceId, agentSessionId, {
     }
     const cfg = getMasterConfig
       ? { ...(await getMasterConfig(deviceId)), ...encoderSettings(active.quality, settings) }
-      : await masterConfig(pool, kvs, deviceId, settings, active.quality);
+      : await masterConfig(pool, live, deviceId, settings, active.quality);
     return { heartbeatSeconds: LIVE_HEARTBEAT_SECONDS, startLive: { sessionId: active.id, ...cfg } };
   }
   return agentSessionId ? { stopLive: { sessionId: agentSessionId } } : {};
@@ -108,9 +102,9 @@ function checkId(v) {
 
 /**
  * Start a live session for an admin. Checks: live enabled, device online and enabled, daily cap left, no
- * other session active (DB-enforced). getViewerConfig(channelArn, clientId) defaults to KVS; tests pass a fake.
+ * other session active (DB-enforced). getViewerConfig(channel, clientId) defaults to the live provider; tests pass a fake.
  */
-export async function startLiveSession(pool, kvs, deviceId, actor, { settings = liveSettings(), getViewerConfig, quality = 'standard' } = {}) {
+export async function startLiveSession(pool, live, deviceId, actor, { settings = liveSettings(), getViewerConfig, quality = 'standard' } = {}) {
   deviceId = checkId(deviceId);
   if (!LIVE_QUALITIES.includes(quality)) throw badRequest('quality must be standard or hq');
   if (!settings.liveEnabled) throw new HttpError(503, 'Live view is disabled');
@@ -153,8 +147,8 @@ export async function startLiveSession(pool, kvs, deviceId, actor, { settings = 
   }
 
   try {
-    const arn = await deviceChannelArn(pool, kvs, deviceId, settings);
-    const viewer = getViewerConfig ? await getViewerConfig(arn, session.id) : await connectionConfig(kvs, arn, 'VIEWER', session.id);
+    const channel = live ? await live.channel(pool, deviceId) : deviceId;
+    const viewer = getViewerConfig ? await getViewerConfig(channel, session.id) : await live.viewer(channel, session.id);
     // await audit(pool, actor, 'live_start', {
     //   targetType: 'device', targetId: deviceId,
     //   details: { session: session.id, machine: dev.machine_name, employee: dev.employee_name, quality },

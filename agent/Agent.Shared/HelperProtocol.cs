@@ -30,6 +30,11 @@ public static class HelperProtocol
     /// <summary>Change the live encoder mid-session: request's MaxWidth field = fps, JpegQuality field = target kbps.
     /// The publisher swaps its VP8 encoder without touching the WebRTC connection.</summary>
     public const byte CmdLiveReconfig = 7;
+    /// <summary>Card preview (Devices page, 240p): a second, independent publisher next to the live one. Same request /
+    /// response shapes as CmdLiveConfig / CmdLiveStop / CmdLiveStatus.</summary>
+    public const byte CmdPreviewConfig = 8;
+    public const byte CmdPreviewStop = 9;
+    public const byte CmdPreviewStatus = 10;
     public const long LiveFlagSignaling = 1;  // connected to the KVS channel as master
     public const long LiveFlagStreaming = 2;  // a viewer is receiving video
     public const int MaxLiveConfigBytes = 64 * 1024;

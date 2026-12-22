@@ -144,6 +144,10 @@ the page, Excel and PDF all render that same spec, so they always agree.
 
 ## Live view (Phase 6)
 
+> **Self-hosted option (replaces Amazon KVS):** `live-server/` (signaling) + coturn on a VPS, set up with
+> `deploy/live-vps/setup.sh`; see [deploy/live-vps/README.md](deploy/live-vps/README.md). The panel uses it when
+> `LIVE_SIGNALING_URL` is set, otherwise KVS as described below. Agents need no change.
+
 ```
 admin browser ──POST /api/live/start──► admin-web (session "requested") ──AWS SDK──► KVS: channel, endpoints, ICE/TURN
    │ polls /api/live/:id/heartbeat until agentReady            │

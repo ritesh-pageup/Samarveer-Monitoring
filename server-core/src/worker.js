@@ -5,6 +5,7 @@ import { HEARTBEAT_SECONDS, OFFLINE_AFTER_SECONDS, sweepOfflineDevices } from '.
 import { runRollups, touchOpenSessions } from './rollup.js';
 import { createS3Client, purgeExpiredScreenshots } from './screenshots.js';
 import { sweepLiveSessions } from './live.js';
+import { sweepPreviews } from './livePreview.js';
 
 /**
  * The background worker: drains the events queue into Postgres (the only writer of agent events), marks PCs
@@ -115,6 +116,8 @@ function runLoops({ env, log, name, onUnhealthy }) {
     for (const a of await sweepOfflineDevices(pool)) log.warn(`[sweeper] ALERT ${a.message}`);
     const closed = await sweepLiveSessions(pool);
     if (closed) log.log(`[sweeper] closed ${closed} stale live session(s)`);
+    const cards = await sweepPreviews(pool);
+    if (cards.views || cards.noAgent) log.log(`[sweeper] card live view: closed ${cards.views} page(s), ${cards.noAgent} card(s) the PC never answered`);
   }));
 
   // Time tracking: changed sessions; once a minute also refresh open sessions so today's totals keep growing.

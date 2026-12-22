@@ -5,17 +5,17 @@
 .DESCRIPTION
   Database:  the ONE Samarveer database (samarveer-auto-parts-backend\docker-compose.local.yml, port 5433).
              admin-web's migrations add the "monitoring" schema to it; Samarveer's own tables are not changed.
-  Docker:    LocalStack fake SQS/S3 (localhost:54566)
+  Docker:    LocalStack fake SQS/S3 (localhost:54566), and the self-hosted live-view server: signaling
+             (live-server, :8097) + TURN (coturn, :3478), as on the VPS but without HTTPS
   Node:      admin-web (http://localhost:3100) and the consumer, each in its own window
 
 .EXAMPLE
   powershell -ExecutionPolicy Bypass -File dev\start-local.ps1
-  powershell -ExecutionPolicy Bypass -File dev\start-local.ps1 -SkipBuild
 #>
 param(
   [string]$SamarveerDir = (Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) 'samarveer-auto-parts-backend'),
   [string]$SamarveerUrl = 'http://localhost:8090',
-  [switch]$SkipBuild,    # reuse the last admin-web build
+  [switch]$SkipBuild,    # ignored (kept for old command lines): admin-web now runs in dev mode, no build step
   [switch]$Hidden        # no windows; logs go to .devrun\*.log
 )
 $ErrorActionPreference = 'Stop'
@@ -78,7 +78,7 @@ if ($dbHost -in 'localhost', '127.0.0.1' -and (Test-Path $samCompose)) {
 
 # --- 2. LocalStack (fake SQS + S3) -----------------------------------------------------------
 Step 'LocalStack: fake SQS + S3'
-Run 'docker' @('compose', '-f', 'docker-compose.dev.yml', 'up', '-d', '--remove-orphans') -Quiet
+Run 'docker' @('compose', '-f', 'docker-compose.dev.yml', 'up', '-d', '--remove-orphans', 'localstack') -Quiet
 $deadline = (Get-Date).AddSeconds(60)
 do {
   Start-Sleep -Seconds 1
@@ -132,14 +132,41 @@ if (-not (EnvValue $adminEnv 'SESSION_SECRET')) {
 }
 SetEnvValue $adminEnv 'SAMARVEER_API_URL' $SamarveerUrl
 SetEnvValue $adminEnv 'SESSION_COOKIE_SECURE' 'false'
-# Live view (Phase 6) needs real AWS Kinesis Video Streams: use the local AWS CLI profile for KVS only.
-if (-not (EnvValue $adminEnv 'KVS_AWS_PROFILE')) { SetEnvValue $adminEnv 'KVS_AWS_PROFILE' 'default' }
-if (-not (EnvValue $adminEnv 'KVS_CHANNEL_PREFIX')) { SetEnvValue $adminEnv 'KVS_CHANNEL_PREFIX' 'monitoring-dev' }
+# Live view: the self-hosted signaling + TURN server in Docker (no AWS). Secrets are made once; the address is this
+# PC's LAN IP, refreshed every run, so agents on other LAN PCs can stream too. (LIVE_PROVIDER=kvs in .env.local
+# switches back to Amazon KVS, which needs KVS_AWS_PROFILE.)
+function NewSecret { $b = New-Object byte[] 32; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); ([Convert]::ToBase64String($b) -replace '[^A-Za-z0-9]', '') }
+if (-not (EnvValue $adminEnv 'LIVE_SIGNALING_SECRET')) { SetEnvValue $adminEnv 'LIVE_SIGNALING_SECRET' (NewSecret) }
+if (-not (EnvValue $adminEnv 'LIVE_TURN_SECRET')) { SetEnvValue $adminEnv 'LIVE_TURN_SECRET' (NewSecret) }
+$LanIp = (Get-NetIPConfiguration | Where-Object { $_.IPv4DefaultGateway } | Select-Object -First 1).IPv4Address.IPAddress
+if (-not $LanIp) { $LanIp = '127.0.0.1' }
+SetEnvValue $adminEnv 'LIVE_SIGNALING_URL' "ws://${LanIp}:8097/signal"
+SetEnvValue $adminEnv 'LIVE_TURN_HOST' $LanIp
 foreach ($f in $adminEnv, $consumerEnv) {
   SetEnvValue $f 'DATABASE_URL' $DbUrl
   if ($DbSsl) { SetEnvValue $f 'DB_SSL_MODE' $DbSsl }
 }
 Write-Host '   DATABASE_URL = Samarveer DATABASE_URL in admin-web and consumer'
+
+# --- 4b. Live view server (signaling + TURN) ------------------------------------------------
+Step 'Live view server: signaling + TURN'
+$env:LIVE_SIGNALING_SECRET = EnvValue $adminEnv 'LIVE_SIGNALING_SECRET'
+$env:LIVE_TURN_SECRET = EnvValue $adminEnv 'LIVE_TURN_SECRET'
+$env:LIVE_HOST_IP = $LanIp
+try {
+  # --force-recreate on coturn: it takes the (possibly changed) LAN IP from its command line.
+  Run 'docker' @('compose', '-f', 'docker-compose.dev.yml', 'up', '-d', '--build', 'live-signaling') -Quiet
+  Run 'docker' @('compose', '-f', 'docker-compose.dev.yml', 'up', '-d', '--force-recreate', 'live-turn') -Quiet
+} finally {
+  Remove-Item Env:LIVE_SIGNALING_SECRET, Env:LIVE_TURN_SECRET, Env:LIVE_HOST_IP -ErrorAction SilentlyContinue
+}
+$deadline = (Get-Date).AddSeconds(30)
+do {
+  Start-Sleep -Seconds 1
+  try { $sig = Invoke-RestMethod 'http://localhost:8097/health' -TimeoutSec 2 } catch { $sig = $null }
+} until ($sig -eq 'ok' -or (Get-Date) -gt $deadline)
+if ($sig -ne 'ok') { throw 'The live-view signaling server did not start on :8097 (docker compose -f docker-compose.dev.yml logs live-signaling).' }
+Write-Host "   signaling ws://${LanIp}:8097/signal, TURN ${LanIp}:3478"
 
 # --- 5. Monitoring schema in the Samarveer DB ------------------------------------------------
 Step 'Migrations (monitoring schema)'
@@ -147,17 +174,19 @@ Run 'npm.cmd' @('run', 'migrate', '--silent') -Dir (Join-Path $root 'admin-web')
 
 # --- 6. Build + start -----------------------------------------------------------------------
 & (Join-Path $PSScriptRoot 'stop-local.ps1') -Quiet   # stop a previous run's servers, keep Docker
-if (-not $SkipBuild) {
-  Step 'Building admin-web'
-  Run 'npm.cmd' @('run', 'build') -Dir (Join-Path $root 'admin-web') -Quiet
-}
+# admin-web runs with `next dev`, NOT build + `next start`: a production server loads admin-web\.env.production.local
+# BEFORE .env.local, so a local `next start` silently used the PRODUCTION database, queue and secrets. `next dev`
+# loads only .env.local. A leftover production build in .next confuses `next dev`, so remove it.
+$nextDir = Join-Path $root 'admin-web\.next'
+if (Test-Path (Join-Path $nextDir 'BUILD_ID')) { Remove-Item $nextDir -Recurse -Force }
 
 Step 'Starting admin-web and consumer'
 $pids = @{}
 foreach ($svc in @(@{ Name = 'admin-web'; Title = 'Monitoring admin-web :3100' }, @{ Name = 'consumer'; Title = 'Monitoring consumer' })) {
   $dir = Join-Path $root $svc.Name
   $log = Join-Path $devrun "$($svc.Name).log"
-  $cmd = "`$Host.UI.RawUI.WindowTitle = '$($svc.Title)'; Set-Location '$dir'; npm.cmd start"
+  $npm = if ($svc.Name -eq 'admin-web') { 'npm.cmd run dev' } else { 'npm.cmd start' }
+  $cmd = "`$Host.UI.RawUI.WindowTitle = '$($svc.Title)'; Set-Location '$dir'; $npm"
   if ($Hidden) {
     $p = Start-Process powershell.exe -ArgumentList '-NoProfile', '-Command', "$cmd *> '$log'" -WindowStyle Hidden -PassThru
   } else {
@@ -167,7 +196,7 @@ foreach ($svc in @(@{ Name = 'admin-web'; Title = 'Monitoring admin-web :3100' }
 }
 $pids | ConvertTo-Json | Set-Content (Join-Path $devrun 'pids.json')
 
-$deadline = (Get-Date).AddSeconds(60)
+$deadline = (Get-Date).AddSeconds(120)   # next dev compiles the route on first request
 do {
   Start-Sleep -Seconds 1
   try { $r = Invoke-WebRequest 'http://localhost:3100/api/agent/heartbeat' -Method Post -UseBasicParsing -TimeoutSec 2 } catch { $r = $_.Exception.Response }
@@ -179,6 +208,7 @@ Write-Host ''
 Write-Host 'Local stack is running.' -ForegroundColor Green
 Write-Host "  Panel:  http://localhost:3100   (sign in with a Samarveer HRMS admin login; needs the Samarveer backend running)"
 Write-Host "  DB:     the Samarveer database ($dbHost) - monitoring tables are in its ""monitoring"" schema"
+Write-Host "  Live:   signaling ws://${LanIp}:8097/signal + TURN ${LanIp}:3478 (Docker; allow them in Windows Firewall for other LAN PCs)"
 Write-Host ''
 Write-Host "Next: start the Samarveer backend ($SamarveerUrl) if it isn't running, then put an agent on this PC:"
 Write-Host '  quick, no admin:   powershell -ExecutionPolicy Bypass -File dev\run-agent.ps1'

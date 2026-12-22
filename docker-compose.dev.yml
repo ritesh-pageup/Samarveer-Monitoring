@@ -1,9 +1,37 @@
-# Local stand-ins for AWS (Phases 1-2): SQS + S3 via LocalStack.
+# Local stand-ins (dev/start-local.ps1):
+#   localstack      SQS + S3
+#   live-signaling  live view signaling (live-server/, same as on the VPS), ws://<this PC>:8097/signal
+#   live-turn       live view TURN relay (coturn): 3478 UDP+TCP, relay UDP 49160-49180; no TLS locally
 # The database is the Samarveer one (samarveer-auto-parts-backend/docker-compose.local.yml locally);
 # the monitoring tables are added to it by admin-web's migrations (npm run migrate).
+# LIVE_SIGNALING_SECRET, LIVE_TURN_SECRET and LIVE_HOST_IP come from start-local.ps1 (admin-web/.env.local).
 services:
   localstack:
     image: localstack/localstack:3.8
     environment:
       SERVICES: sqs,s3
     ports: ["54566:4566"]
+
+  live-signaling:
+    build: ./live-server
+    environment:
+      LIVE_SIGNALING_SECRET: ${LIVE_SIGNALING_SECRET:-}
+    ports: ["8097:8080"]
+
+  live-turn:
+    image: coturn/coturn:latest
+    command:
+      - --log-file=stdout
+      - --simple-log
+      - --fingerprint
+      - --use-auth-secret
+      - --static-auth-secret=${LIVE_TURN_SECRET:-}
+      - --realm=monitoring.local
+      - --listening-port=3478
+      - --min-port=49160
+      - --max-port=49180
+      - --external-ip=${LIVE_HOST_IP:-127.0.0.1}
+      - --no-tls
+      # Local only: the PC and the viewer are on this LAN / this PC. The VPS config denies private addresses.
+      - --allow-loopback-peers
+    ports: ["3478:3478", "3478:3478/udp", "49160-49180:49160-49180/udp"]

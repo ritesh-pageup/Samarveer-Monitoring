@@ -23,7 +23,12 @@ export {
 export { formatCell, fmtDuration, describeFilters } from './format.js';
 export { createKvsClient, connectionConfig, ensureChannel, awsClockOffsetMs } from './kvs.js';
 export {
-  liveSettings, deviceChannelArn, masterConfig, liveUsageToday, startLiveSession, liveHeartbeat, stopLiveSession, changeLiveQuality,
+  previewSettings, startPreviewView, previewHeartbeat, stopPreviewView, previewCommandForAgent, markPreviewReady, sweepPreviews,
+  previewUsedToday, mergeAgentCommands, MAX_PREVIEW_CARDS, MIN_PREVIEW_AGENT, PREVIEW_HEARTBEAT_SECONDS,
+} from './livePreview.js';
+export { createLiveProvider, liveProviderName, signSignalingToken, turnCredentials, selfIceServers } from './liveProvider.js';
+export {
+  liveSettings, masterConfig, liveUsageToday, startLiveSession, liveHeartbeat, stopLiveSession, changeLiveQuality,
   sweepLiveSessions, listLiveSessions, activeLiveSession, liveCommandForAgent, markAgentReady, LIVE_HEARTBEAT_SECONDS, LIVE_QUALITIES, encoderSettings,
 } from './live.js';
 export { assertEnv, checkEnv } from './config.js';

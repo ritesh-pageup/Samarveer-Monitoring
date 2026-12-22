@@ -37,6 +37,7 @@ if (!first) return 0; // already running in this session
 // Tray icon + live-view banner from the start (disclosure); the live publisher is created on first use.
 // var notice = new LiveIndicator();
 LiveHost? live = null;
+LiveHost? preview = null; // Devices-page card stream (240p): its own channel and publisher, never shares the live one
 var liveSelfTest = Vp8Encoder.SelfTest();
 var logPath = Path.Combine(Path.GetTempPath(), "Samarveer.Monitoring.Helper.log");
 void HelperLog(string m)
@@ -77,6 +78,38 @@ while (DateTime.UtcNow - lastConnected < giveUpAfter)
                     }
                 }
                 new IdleResponse(status, live?.Flags ?? 0).Write(writer);
+                lastConnected = DateTime.UtcNow;
+                continue;
+            }
+            if (req.Command == HelperProtocol.CmdPreviewConfig)
+            {
+                var len = req.MaxWidth;
+                if (len <= 0 || len > HelperProtocol.MaxLiveConfigBytes) throw new InvalidDataException("bad preview config length");
+                var json = reader.ReadBytes(len);
+                byte status = HelperProtocol.StatusFailed;
+                if (liveSelfTest is null)
+                {
+                    var cfg = System.Text.Json.JsonSerializer.Deserialize<LiveMasterConfig>(json);
+                    if (cfg is not null)
+                    {
+                        preview ??= new LiveHost(m => HelperLog("[preview] " + m), null);
+                        if (preview.StartAsync(cfg).GetAwaiter().GetResult()) status = HelperProtocol.StatusOk;
+                    }
+                }
+                new IdleResponse(status, preview?.Flags ?? 0).Write(writer);
+                lastConnected = DateTime.UtcNow;
+                continue;
+            }
+            if (req.Command == HelperProtocol.CmdPreviewStop)
+            {
+                preview?.StopAsync("stopped by the service").GetAwaiter().GetResult();
+                new IdleResponse(HelperProtocol.StatusOk, preview?.Flags ?? 0).Write(writer);
+                lastConnected = DateTime.UtcNow;
+                continue;
+            }
+            if (req.Command == HelperProtocol.CmdPreviewStatus)
+            {
+                new IdleResponse(HelperProtocol.StatusOk, preview?.Flags ?? 0).Write(writer);
                 lastConnected = DateTime.UtcNow;
                 continue;
             }

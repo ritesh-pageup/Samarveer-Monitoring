@@ -30,6 +30,7 @@ builder.Services.AddSingleton<ScreenshotTrigger>();
 builder.Services.AddSingleton<NetworkWatcher>();
 builder.Services.AddSingleton<HelperHost>();
 builder.Services.AddSingleton<LiveCoordinator>();
+builder.Services.AddSingleton<PreviewCoordinator>();
 
 // Stop order is the reverse of this: SessionTracker queues session_end, the screenshot timer stops, the
 // helper is closed, the uploader stops (unsent shots stay spooled), EventSender flushes, and Heartbeat
@@ -42,6 +43,7 @@ builder.Services.AddHostedService<ScreenshotWorker>();
 builder.Services.AddHostedService<IdleMonitor>();
 builder.Services.AddHostedService<LockReconciler>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<LiveCoordinator>());
+builder.Services.AddHostedService(sp => sp.GetRequiredService<PreviewCoordinator>());
 builder.Services.AddHostedService(sp => sp.GetRequiredService<SessionTracker>());
 
 var host = builder.Build();

@@ -1,0 +1,32 @@
+# LOCAL TEST of the VPS stack on a Windows PC (Docker Desktop). Same services as ../docker-compose.yml, except:
+#   - Caddy uses its own local certificate (tls internal) for live.localhost instead of Let's Encrypt,
+#     and also serves plain http on :8081 (the agent's .NET WebSocket won't trust the local certificate)
+#   - coturn uses mapped ports and a small relay range instead of host networking, and may relay to LAN
+#     addresses (both ends are on this PC). See run.sh.
+services:
+  caddy:
+    image: caddy:2
+    ports: ["8443:443", "8081:80"]
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+    depends_on: [signaling]
+
+  signaling:
+    build: ../../../live-server
+    environment:
+      LIVE_SIGNALING_SECRET: ${LIVE_SIGNALING_SECRET}
+      MAX_VIEWERS_PER_CHANNEL: "3"
+    expose: ["8080"]
+
+  coturn:
+    image: coturn/coturn:latest
+    user: "0:0"
+    command: ["-c", "/etc/coturn/turnserver.conf"]
+    ports: ["3478:3478", "3478:3478/udp", "5349:5349", "49160-49180:49160-49180/udp"]
+    volumes:
+      - ./turnserver.conf:/etc/coturn/turnserver.conf:ro
+      - caddy_data:/caddy-data:ro
+
+volumes:
+  caddy_data:

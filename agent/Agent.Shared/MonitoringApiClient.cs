@@ -42,10 +42,12 @@ public sealed class MonitoringApiClient(HttpClient http)
         return env.Data ?? throw new ApiException(HttpStatusCode.BadGateway, "Empty register response");
     }
 
-    /// <summary>Heartbeat. Reports the live session being served; returns settings and any start/stop live command.</summary>
-    public async Task<HeartbeatResult> HeartbeatAsync(string token, string? windowsUser, string state, string? liveSessionId, CancellationToken ct = default)
+    /// <summary>Heartbeat. Reports the live session and the card preview being served; returns settings and any
+    /// start/stop command for either.</summary>
+    public async Task<HeartbeatResult> HeartbeatAsync(string token, string? windowsUser, string state, string? liveSessionId, CancellationToken ct = default,
+        string? livePreviewId = null)
     {
-        var data = await PostAsync(token, "api/agent/heartbeat", new { windowsUser, agentVersion = DeviceInfo.AgentVersion, state, liveSessionId }, ct);
+        var data = await PostAsync(token, "api/agent/heartbeat", new { windowsUser, agentVersion = DeviceInfo.AgentVersion, state, liveSessionId, livePreviewId }, ct);
         if (data.ValueKind != JsonValueKind.Object) return new HeartbeatResult(null, null, null, null);
         string? startId = null, startJson = null, stopId = null;
         if (data.TryGetProperty("startLive", out var start) && start.ValueKind == JsonValueKind.Object)
@@ -63,8 +65,21 @@ public sealed class MonitoringApiClient(HttpClient http)
             if (rc.TryGetProperty("fps", out var rfps) && rfps.ValueKind == JsonValueKind.Number) reconfigFps = rfps.GetInt32();
             if (rc.TryGetProperty("targetKbps", out var rk) && rk.ValueKind == JsonValueKind.Number) reconfigKbps = rk.GetInt32();
         }
-        return new HeartbeatResult(data.Deserialize<AgentSettings>(Json), startId, startJson, stopId, captureNow, reconfigId, reconfigFps, reconfigKbps);
+        string? previewId = null, previewJson = null, stopPreviewId = null;
+        if (data.TryGetProperty("startPreview", out var sp) && sp.ValueKind == JsonValueKind.Object)
+        {
+            previewId = sp.TryGetProperty("previewId", out var pid) ? pid.GetString() : null;
+            previewJson = sp.GetRawText();
+        }
+        if (data.TryGetProperty("stopPreview", out var xp) && xp.ValueKind == JsonValueKind.Object && xp.TryGetProperty("previewId", out var xpid))
+            stopPreviewId = xpid.GetString();
+        return new HeartbeatResult(data.Deserialize<AgentSettings>(Json), startId, startJson, stopId, captureNow, reconfigId, reconfigFps, reconfigKbps,
+            previewId, previewJson, stopPreviewId);
     }
+
+    /// <summary>Tell the server this PC is connected to its card-preview channel (the card's viewer may now offer).</summary>
+    public Task PreviewReadyAsync(string token, string previewId, CancellationToken ct = default) =>
+        PostAsync(token, "api/agent/live/preview-ready", new { previewId }, ct);
 
     /// <summary>Tell the server this PC is connected to the live session's KVS channel (the viewer may now offer).</summary>
     public Task LiveReadyAsync(string token, string sessionId, CancellationToken ct = default) =>

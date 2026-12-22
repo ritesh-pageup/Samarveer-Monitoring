@@ -1,6 +1,7 @@
 <#
 .SYNOPSIS
-  Stops the local admin-web and consumer started by start-local.ps1. -Docker also stops LocalStack.
+  Stops the local admin-web and consumer started by start-local.ps1. -Docker also stops LocalStack and the
+  live-view signaling + TURN containers.
   The Samarveer database is never stopped here (it belongs to samarveer-auto-parts-backend).
 #>
 param([switch]$Docker, [switch]$Quiet)
@@ -22,5 +23,5 @@ Get-NetTCPConnection -State Listen -LocalPort 3100 -ErrorAction SilentlyContinue
 if ($Docker) {
   Push-Location $root
   try { & docker compose -f docker-compose.dev.yml down 2>&1 | Out-Null } finally { Pop-Location }
-  if (-not $Quiet) { Write-Host 'Stopped LocalStack (fake SQS/S3 contents are discarded; the Samarveer DB keeps running)' }
+  if (-not $Quiet) { Write-Host 'Stopped LocalStack and the live-view server (fake SQS/S3 contents are discarded; the Samarveer DB keeps running)' }
 }

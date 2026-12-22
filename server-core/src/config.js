@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { liveProviderName, selfConfigProblem } from './liveProvider.js';
 
 // Startup checks of the environment, so a misconfigured production server fails at boot with a clear
 // message instead of on the first request. Values are never printed, only the variable names.
@@ -53,6 +54,12 @@ export function checkEnv(role, env = process.env) {
     if (prod && env.SESSION_COOKIE_SECURE === 'false') warnings.push('SESSION_COOKIE_SECURE=false: the session cookie is sent over plain http');
     if (env.SCREENSHOTS_ENABLED !== 'false' && !env.S3_BUCKET) warnings.push('S3_BUCKET is not set: screenshots are rejected');
     if (prod && env.KVS_AWS_PROFILE) warnings.push('KVS_AWS_PROFILE is set: in production use the server\'s IAM role instead');
+    // Live view: a bad self-hosted setting only disables live view (see liveProvider.js), so it is a warning.
+    if (env.LIVE_ENABLED !== 'false' && liveProviderName(env) === 'self') {
+      const problem = selfConfigProblem(env);
+      if (problem) warnings.push(`live view is off: ${problem}`);
+      else if (prod && env.LIVE_SIGNALING_URL.startsWith('ws:')) warnings.push('LIVE_SIGNALING_URL is ws:// (unencrypted): use wss:// in production');
+    }
   }
 
   if (role === 'consumer') {

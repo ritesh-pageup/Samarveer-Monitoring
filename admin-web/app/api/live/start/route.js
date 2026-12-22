@@ -1,6 +1,6 @@
 import { startLiveSession } from '@monitoring/core';
 import { adminOr401 } from '@/lib/adminApi';
-import { handle, kvs, pool, readJson } from '@/lib/server';
+import { handle, live, pool, readJson } from '@/lib/server';
 
 export const dynamic = 'force-dynamic';
 
@@ -11,6 +11,6 @@ export async function POST(request) {
     if (error) return error;
     const body = await readJson(request);
     const quality = body?.quality === 'hq' ? 'hq' : 'standard'; // plan change C2
-    return Response.json({ success: true, data: await startLiveSession(pool, kvs, String(body?.deviceId || ''), admin, { quality }) });
+    return Response.json({ success: true, data: await startLiveSession(pool, live, String(body?.deviceId || ''), admin, { quality }) });
   });
 }

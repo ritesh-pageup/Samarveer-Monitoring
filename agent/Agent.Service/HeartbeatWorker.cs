@@ -8,7 +8,7 @@ namespace Samarveer.Monitoring.Agent;
 /// (an upgrade or authorized uninstall is fine; otherwise the server raises an 'agent stopped' tamper alert). The response carries settings and live commands
 /// (startLive / stopLive), handed to the LiveCoordinator.
 /// </summary>
-public sealed class HeartbeatWorker(DeviceRegistrar registrar, AgentSettingsStore settings, LiveCoordinator live, SessionTracker session, ScreenshotTrigger screenshots, NetworkWatcher network, ILogger<HeartbeatWorker> log)
+public sealed class HeartbeatWorker(DeviceRegistrar registrar, AgentSettingsStore settings, LiveCoordinator live, PreviewCoordinator preview, SessionTracker session, ScreenshotTrigger screenshots, NetworkWatcher network, ILogger<HeartbeatWorker> log)
     : BackgroundService
 {
     // One client for the process: the final 'stopping' ping reuses the warm connection (shutdown time is short).
@@ -64,17 +64,18 @@ public sealed class HeartbeatWorker(DeviceRegistrar registrar, AgentSettingsStor
         HeartbeatResult r;
         try
         {
-            r = await client.HeartbeatAsync(token, ActiveUser.Current(), state, live.CurrentSessionId, ct);
+            r = await client.HeartbeatAsync(token, ActiveUser.Current(), state, live.CurrentSessionId, ct, preview.CurrentPreviewId);
         }
         catch (ApiException ex) when (ex.IsUnauthorized)
         {
             token = await registrar.ReregisterAsync(token, ct);
-            r = await client.HeartbeatAsync(token, ActiveUser.Current(), state, live.CurrentSessionId, ct);
+            r = await client.HeartbeatAsync(token, ActiveUser.Current(), state, live.CurrentSessionId, ct, preview.CurrentPreviewId);
         }
         settings.Update(r.Settings);
         if (state is not ("stopping" or "service_stopping"))
         {
             live.Handle(r);
+            preview.Handle(r);
             if (r.CaptureNow) screenshots.Request();
         }
     }

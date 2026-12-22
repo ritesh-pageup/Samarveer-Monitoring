@@ -75,6 +75,30 @@ public sealed class HelperHost(ILogger<HelperHost> log) : BackgroundService
             return IdleResponse.Read(c.Reader);
         }, "live stop", ct);
 
+    /// <summary>Card preview (240p) in the helper's second publisher: start / stop / status, like the live ones.</summary>
+    public Task<IdleResponse?> StartPreviewAsync(byte[] json, CancellationToken ct) =>
+        RequestAsync(c =>
+        {
+            new CaptureRequest(HelperProtocol.CmdPreviewConfig, json.Length, 0).Write(c.Writer);
+            c.Writer.Write(json);
+            c.Writer.Flush();
+            return IdleResponse.Read(c.Reader);
+        }, "preview config", ct);
+
+    public Task<IdleResponse?> StopPreviewAsync(CancellationToken ct) =>
+        RequestAsync(c =>
+        {
+            new CaptureRequest(HelperProtocol.CmdPreviewStop, 0, 0).Write(c.Writer);
+            return IdleResponse.Read(c.Reader);
+        }, "preview stop", ct);
+
+    public Task<IdleResponse?> PreviewStatusAsync(CancellationToken ct) =>
+        RequestAsync(c =>
+        {
+            new CaptureRequest(HelperProtocol.CmdPreviewStatus, 0, 0).Write(c.Writer);
+            return IdleResponse.Read(c.Reader);
+        }, "preview status", ct);
+
     public Task<IdleResponse?> LiveStatusAsync(CancellationToken ct) =>
         RequestAsync(c =>
         {

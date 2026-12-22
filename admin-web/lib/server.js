@@ -1,13 +1,14 @@
 import 'server-only';
-import { createKvsClient, createPool, createS3Client, createSqsClient, HttpError } from '@monitoring/core';
+import { createLiveProvider, createPool, createS3Client, createSqsClient, HttpError } from '@monitoring/core';
 
 // One pool / SQS client per server process (survives dev hot reloads via globalThis).
 const g = globalThis;
 export const pool = (g.__monPool ??= createPool());
 export const sqs = (g.__monSqs ??= process.env.SQS_QUEUE_URL ? createSqsClient() : null);
 export const s3 = (g.__monS3 ??= createS3Client());
-// Kinesis Video Streams (live view). The server's AWS credentials sign short-lived URLs for agents/browsers.
-export const kvs = (g.__monKvs ??= createKvsClient());
+// Live view: the self-hosted signaling + TURN server (LIVE_SIGNALING_URL) or Amazon KVS. Either way this server
+// signs short-lived connect URLs for agents and browsers; no secret reaches a PC or a browser.
+export const live = (g.__monLive ??= createLiveProvider());
 
 export function screenshotBucket() {
   const bucket = process.env.S3_BUCKET;

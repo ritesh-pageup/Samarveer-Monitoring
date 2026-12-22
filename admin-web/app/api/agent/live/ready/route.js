@@ -5,7 +5,7 @@ export const dynamic = 'force-dynamic';
 
 /**
  * POST /api/agent/live/ready { sessionId }  (Authorization: Bearer <deviceToken>)
- * The agent is connected to its KVS channel as master for this session; the viewer may now send its offer.
+ * The agent is connected to its signaling channel as master for this session; the viewer may now send its offer.
  */
 export async function POST(request) {
   return handle(async () => {

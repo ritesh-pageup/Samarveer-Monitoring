@@ -154,7 +154,10 @@ internal static class Setup
         var configFile = Path.Combine(dataDir, "agent.json");
         var existing = AgentConfig.Load(configFile);
         var server = opt.Get("server") ?? existing?.ServerUrl;
-        var key = opt.Get("enrollment-key") ?? existing?.EnrollmentKey;
+        // Saved secrets are DPAPI-encrypted for this PC. They can be unreadable (encrypted under the old PageUp name,
+        // another Windows install, a copied data folder): then treat them as absent and register again.
+        var savedToken = Readable(() => existing?.DeviceToken);
+        var key = opt.Get("enrollment-key") ?? Readable(() => existing?.EnrollmentKey);
         if (string.IsNullOrWhiteSpace(server) || string.IsNullOrWhiteSpace(key))
         {
             PrintUsage();
@@ -167,7 +170,12 @@ internal static class Setup
         // Upgrade / repair: already registered with this server -> keep the registration (and the employee an
         // admin assigned) exactly as it is. Re-registering only happens for a new server.
         var sameServer = existing is not null && string.Equals(existing.ServerUrl.TrimEnd('/'), server.TrimEnd('/'), StringComparison.OrdinalIgnoreCase);
-        if (sameServer && existing!.DeviceId is not null && !string.IsNullOrEmpty(existing.DeviceTokenProtected))
+        if (sameServer && existing!.DeviceId is not null && !string.IsNullOrEmpty(existing.DeviceTokenProtected) && savedToken is null)
+        {
+            Console.WriteLine($"The saved registration of device {existing.DeviceId} can't be read on this PC: registering again (same device).");
+            LogEvent($"Saved device token of {existing.DeviceId} unreadable (DPAPI): re-registering.", EventLogEntryType.Warning, 1003);
+        }
+        else if (sameServer && existing!.DeviceId is not null && !string.IsNullOrEmpty(existing.DeviceTokenProtected))
         {
             Console.WriteLine($"Already registered as device {existing.DeviceId}: keeping the registration.");
             LogEvent($"Upgrade/repair: kept the existing registration of device {existing.DeviceId}.", EventLogEntryType.Information, 1002);
@@ -348,6 +356,13 @@ internal static class Setup
     {
         Console.Write($"{question} [y/N] ");
         return Console.ReadLine()?.Trim().ToLowerInvariant() is "y" or "yes";
+    }
+
+    /// <summary>A saved DPAPI-protected value, or null when it can't be decrypted on this PC.</summary>
+    private static string? Readable(Func<string?> read)
+    {
+        try { return read(); }
+        catch (System.Security.Cryptography.CryptographicException) { return null; }
     }
 
     private static int Fail(string message)

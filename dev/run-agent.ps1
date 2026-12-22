@@ -29,6 +29,17 @@ if ($svc -and $svc.Status -eq 'Running') {
   throw 'The installed SamarveerMonitoringAgent service is running on this PC. It is the same device, so the two would keep replacing each other''s token. Stop it first (Administrator: Stop-Service SamarveerMonitoringAgent) or uninstall it (Setup.exe --uninstall).'
 }
 
+# The local panel must be the dev server (dev\start-local.ps1 runs `next dev`). A `next start` on this port loads
+# admin-web\.env.production.local, i.e. the PRODUCTION database: registering this PC there would change its real
+# registration (and lock out the installed agent service).
+if ($ServerUrl -match '^https?://(localhost|127\.0\.0\.1):(\d+)') {
+  $listener = Get-NetTCPConnection -State Listen -LocalPort ([int]$Matches[2]) -ErrorAction SilentlyContinue | Select-Object -First 1
+  $cmdLine = if ($listener) { (Get-CimInstance Win32_Process -Filter "ProcessId=$($listener.OwningProcess)").CommandLine } else { '' }
+  if ($cmdLine -match 'next(\.js)?["\s\\/].*\sstart\b|next"?\s+start\b') {
+    throw "The server on $ServerUrl is a production build (next start): it uses admin-web\.env.production.local, the PRODUCTION database. Close it and run dev\start-local.ps1 (it starts the local panel with next dev)."
+  }
+}
+
 $adminEnv = Join-Path $root 'admin-web\.env.local'
 if (-not (Test-Path $adminEnv)) { throw 'admin-web\.env.local not found - run dev\start-local.ps1 first.' }
 $key = (Select-String -Path $adminEnv -Pattern '^ENROLLMENT_KEY=(.*)$').Matches[0].Groups[1].Value

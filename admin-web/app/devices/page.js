@@ -1,12 +1,13 @@
 import Link from 'next/link';
 import { AlertTriangle, ChevronLeft, ChevronRight } from 'lucide-react';
-import { devicesList, listAssignableEmployees, presignScreenshotView, removedDevices } from '@monitoring/core';
+import { devicesList, listAssignableEmployees, presignScreenshotView, previewSettings, removedDevices } from '@monitoring/core';
 import { pool, s3 } from '@/lib/server';
 import { dur, fmtTime, initials } from '@/lib/format';
 import SafeImg from '@/components/SafeImg';
 import AutoRefresh from '../auto-refresh';
 import { Avatar, Dot, StatusPill } from '../_dashboard/ui';
 import { ActionsHost, AssignLink, CardMenu, DeviceFilters, RestoreButton, SortSelect, ViewSwitch } from './_parts';
+import { LiveCard, LiveCardsProvider } from './live-cards';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Devices · Samarveer Monitoring' };
@@ -15,7 +16,7 @@ export const metadata = { title: 'Devices · Samarveer Monitoring' };
 // in the URL, so the 30 s refresh keeps the view.
 
 const TZ = 'Asia/Kolkata';
-const PER_PAGE = 12;
+const PER_PAGE = 9; // also the most live cards streaming at once (see live-cards.js)
 const KEYS = ['view', 'q', 'dept', 'branch', 'os', 'agent', 'status', 'sort', 'page'];
 const SORTS = { '': 'needs attention first', name: 'PC name A–Z', employee: 'employee A–Z', seen: 'last seen, oldest first' };
 const istDayOf = (d) => new Date(new Date(d).getTime() + 19800000).toISOString().slice(0, 10);
@@ -241,7 +242,9 @@ export default async function DevicesPage({ searchParams }) {
         )}
 
         {!showRemoved && view === 'cards' && shown.length > 0 && (
-          <ul className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-base px-lg pb-lg">
+          // Live cards: each card streams its PC (240p) while this page is shown; the page switch / leaving stops them.
+          <LiveCardsProvider deviceIds={shown.map((d) => d.id)} enabled={previewSettings().enabled}>
+          <ul className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-base px-lg pb-lg">
             {shown.map((d, i) => {
               const s = seen(d);
               const src = thumbs[i];
@@ -255,6 +258,7 @@ export default async function DevicesPage({ searchParams }) {
                   <div className={`relative aspect-[16/9] ${d.online && !d.disabled ? 'bg-[#E4E7EC]' : 'bg-light-surface-muted'}`}>
                     {src ? <SafeImg src={src} alt="" loading="lazy" className="absolute inset-0 w-full h-full object-cover object-top" fallback={null} />
                       : <span className="absolute inset-0 flex items-center justify-center px-base text-center font-body text-body-md text-light-text-muted">{empty}</span>}
+                    <LiveCard deviceId={d.id} />
                     <span className="absolute top-sm left-sm"><StatusPill group={d.group} /></span>
                     {d.online && !d.disabled && d.shotAt && <span className="absolute top-sm right-sm px-sm py-[1px] rounded bg-black/60 text-white font-label text-[11px] tabular-nums">{fmtTime(d.shotAt)}</span>}
                   </div>
@@ -281,6 +285,7 @@ export default async function DevicesPage({ searchParams }) {
               );
             })}
           </ul>
+          </LiveCardsProvider>
         )}
 
         {!showRemoved && <div className="flex flex-wrap items-center justify-between gap-sm px-lg py-md border-t border-light-border">

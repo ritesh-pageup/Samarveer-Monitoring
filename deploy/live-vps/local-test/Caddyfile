@@ -1,0 +1,25 @@
+# Local test: same routes as ../Caddyfile, with Caddy's local certificate (tls internal).
+live.localhost {
+	tls internal
+	handle /signal* {
+		reverse_proxy signaling:8080
+	}
+	handle /health {
+		reverse_proxy signaling:8080
+	}
+	handle {
+		respond "Not found" 404
+	}
+}
+
+:80 {
+	handle /signal* {
+		reverse_proxy signaling:8080
+	}
+	handle /health {
+		reverse_proxy signaling:8080
+	}
+	handle {
+		respond "Not found" 404
+	}
+}

@@ -37,6 +37,10 @@ export const SETTINGS = [
     help: 'Off: nobody can start a live view. The employee always sees a red banner while one runs.' },
   { key: 'LIVE_DAILY_CAP_MINUTES', group: 'Live view', label: 'Live view per day', type: 'int', unit: 'minutes', min: 0, max: 1440, default: '500',
     help: 'All live views together, per IST day (it limits video costs). A running view stops when it runs out.' },
+  { key: 'LIVE_PREVIEW_ENABLED', group: 'Live view', label: 'Live cards on Devices', type: 'bool', default: 'true',
+    help: 'Device cards show a small live picture (240p, about 2 frames a second) instead of the last screenshot. Separate from full live view.' },
+  { key: 'LIVE_PREVIEW_DAILY_CAP_MINUTES', group: 'Live view', label: 'Live cards per admin per day', type: 'int', unit: 'minutes', min: 0, max: 1440, default: '480',
+    help: 'Time each admin can keep the Devices page open with live cards, per IST day (counted once per page, not per card). Then cards show screenshots.' },
 ];
 const BY_KEY = new Map(SETTINGS.map((s) => [s.key, s]));
 const TIME_RE = /^([01]?\d|2[0-3]):([0-5]\d)$/;

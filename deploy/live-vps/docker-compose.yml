@@ -1,0 +1,41 @@
+# Samarveer Monitoring - self-hosted live view (replaces Amazon KVS): HTTPS + signaling + TURN on one VPS.
+# Set up with setup.sh (it writes .env and turnserver.conf); see README.md.
+#   caddy      :80/:443  HTTPS (automatic Let's Encrypt certificate) -> wss://LIVE_DOMAIN/signal
+#   signaling  internal  ../live-server (KVS-compatible WebRTC signaling)
+#   coturn     host net  STUN/TURN :3478 (UDP+TCP), TURN over TLS :5349, relay UDP 49152-65535
+services:
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    environment:
+      LIVE_DOMAIN: ${LIVE_DOMAIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on: [signaling]
+
+  signaling:
+    build: ../live-server
+    restart: unless-stopped
+    environment:
+      LIVE_SIGNALING_SECRET: ${LIVE_SIGNALING_SECRET}
+      MAX_VIEWERS_PER_CHANNEL: "3"
+    expose: ["8080"]
+
+  coturn:
+    image: coturn/coturn:latest
+    restart: unless-stopped
+    # Host networking: TURN relays on a wide UDP port range, which Docker port mapping handles badly.
+    network_mode: host
+    # Starts as root only to read Caddy's certificate, then drops to nobody (proc-user in turnserver.conf).
+    user: "0:0"
+    command: ["-c", "/etc/coturn/turnserver.conf"]
+    volumes:
+      - ./turnserver.conf:/etc/coturn/turnserver.conf:ro
+      - caddy_data:/caddy-data:ro
+
+volumes:
+  caddy_data:
+  caddy_config:
