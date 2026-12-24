@@ -8,7 +8,7 @@ rem  Devices as "unassigned": an admin assigns its employee there (until then: s
 rem  no screenshots, no live view). On a PC that already has the agent it upgrades it.
 rem  KEEP THIS FILE PRIVATE: it contains the enrollment key.
 rem ===========================================================================================
-set "SERVER=https://samarveer-monitoring.azurewebsites.net"
+set "SERVER=https://srv2302222.hstgr.cloud:8081"
 set "ENROLLMENTKEY=G0DHoeh1xrovX7YvrXip1sns-7dCbG47-aHN9Pbnu_hdIbRs"
 set "MSI="
 for %%F in ("%~dp0SamarveerMonitoringAgent-*.msi") do set "MSI=%%~fF"

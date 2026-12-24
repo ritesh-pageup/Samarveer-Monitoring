@@ -23,3 +23,9 @@ live.localhost {
 		respond "Not found" 404
 	}
 }
+
+panel.localhost {
+	tls internal
+	encode zstd gzip
+	reverse_proxy panel:3100
+}

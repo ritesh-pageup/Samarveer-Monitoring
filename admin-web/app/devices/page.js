@@ -253,9 +253,10 @@ export default async function DevicesPage({ searchParams }) {
                   : d.lastSeen ? `Offline since ${istDayOf(d.lastSeen) === today ? fmtTime(d.lastSeen) : dayMonth(d.lastSeen)}${!d.notReporting && istDayOf(d.lastSeen) !== today ? `, ${fmtTime(d.lastSeen)}` : ''}` : 'Never seen')
                   : !d.employeeId ? '' : 'No screenshot yet';
               return (
-                <li key={d.id} className="relative rounded-lg border border-light-border bg-light-surface overflow-hidden flex flex-col hover:shadow-[0_4px_16px_rgba(16,24,40,0.08)]">
+                <li key={d.id} className="relative rounded-lg border border-light-border bg-light-surface flex flex-col hover:shadow-[0_4px_16px_rgba(16,24,40,0.08)]">
                   <Link href={`/devices/${d.id}`} aria-label={`Open ${d.pcName}`} className="absolute inset-0 z-0" />
-                  <div className={`relative aspect-[16/9] ${d.online && !d.disabled ? 'bg-[#E4E7EC]' : 'bg-light-surface-muted'}`}>
+                  {/* Only the picture is clipped (rounded top corners): the card's "…" menu must be able to extend past the card. */}
+                  <div className={`relative aspect-[16/9] rounded-t-lg overflow-hidden ${d.online && !d.disabled ? 'bg-[#E4E7EC]' : 'bg-light-surface-muted'}`}>
                     {src ? <SafeImg src={src} alt="" loading="lazy" className="absolute inset-0 w-full h-full object-cover object-top" fallback={null} />
                       : <span className="absolute inset-0 flex items-center justify-center px-base text-center font-body text-body-md text-light-text-muted">{empty}</span>}
                     <LiveCard deviceId={d.id} />

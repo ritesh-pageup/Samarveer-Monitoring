@@ -117,7 +117,7 @@ export function CardMenu({ device, canRequest }) {
   const item = 'w-full text-left block px-md py-sm font-body text-body-md hover:bg-light-surface-muted';
   const go = (type) => (e) => { e.preventDefault(); e.stopPropagation(); setOpen(false); fire(type, device); };
   return (
-    <div ref={ref} className="relative z-[2]">
+    <div ref={ref} className={`relative ${open ? 'z-30' : 'z-[2]'}`}>
       <button type="button" aria-label={`Actions for ${device.pcName}`} aria-haspopup="menu" aria-expanded={open}
         onClick={(e) => { e.preventDefault(); e.stopPropagation(); setOpen((v) => !v); }}
         className="inline-flex items-center justify-center w-2xl h-2xl rounded-md text-light-text-muted hover:bg-light-surface-muted">

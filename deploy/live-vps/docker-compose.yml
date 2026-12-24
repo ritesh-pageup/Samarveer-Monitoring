@@ -1,13 +1,22 @@
-# Samarveer Monitoring - self-hosted live view (replaces Amazon KVS): HTTPS + signaling + TURN on one VPS.
-# Set up with setup.sh (it writes .env and turnserver.conf); see README.md.
-#   caddy      :80/:443  HTTPS (automatic Let's Encrypt certificate) -> wss://LIVE_DOMAIN/signal
-#   signaling  internal  ../live-server (KVS-compatible WebRTC signaling)
-#   coturn     host net  STUN/TURN :3478 (UDP+TCP), TURN over TLS :5349, relay UDP 49152-65535
+# Samarveer Monitoring on one VPS: self-hosted live view (replaces Amazon KVS), and optionally the admin panel.
+# Set up with setup.sh (it writes .env, Caddyfile and turnserver.conf); see README.md. Two front doors (EDGE in .env):
+#   caddy    (profile "caddy")   our own Caddy on :80/:443 gets the certificates and routes /signal and the panel.
+#   traefik  (profile "traefik") the VPS's shared Traefik (/docker/traefik) keeps 80/443 for every project; this one is
+#            reached only through Traefik's entry point "monitoring" (:8081), via the labels below. "certs" copies
+#            Traefik's certificate out of acme.json as files for coturn's TLS port.
+#   signaling  ../live-server (KVS-compatible WebRTC signaling)            internal :8080
+#   coturn     STUN/TURN :3478 (UDP+TCP), TURN over TLS :5349, relay UDP 49152-65535 (host network)
+#   panel      ../admin-web (panel + agent API + worker), profile "panel"  internal :3100; settings: panel.env
+name: live-vps
+
 services:
   caddy:
+    profiles: ["caddy"]
     image: caddy:2
     restart: unless-stopped
-    ports: ["80:80", "443:443"]
+    # PANEL_PORT_MAP: the panel's extra HTTPS port (setup.sh --panel-port=N -> "N:N"); without it an unused
+    # localhost-only placeholder, so nothing extra is exposed.
+    ports: ["80:80", "443:443", "${PANEL_PORT_MAP:-127.0.0.1:65080:65080}"]
     environment:
       LIVE_DOMAIN: ${LIVE_DOMAIN}
     volumes:
@@ -16,6 +25,45 @@ services:
       - caddy_config:/config
     depends_on: [signaling]
 
+  # Traefik mode: Traefik's certificate (acme.json) -> /edge-certs/<domain>/certificate.crt + privatekey.key for coturn,
+  # refreshed every 6 h (Let's Encrypt renews ~30 days before expiry; coturn reloads it on its weekly restart).
+  # A small shell loop instead of traefik-certs-dumper, whose watch mode crashes with current Traefik.
+  certs:
+    profiles: ["traefik"]
+    image: alpine:3.20
+    restart: unless-stopped
+    environment:
+      DOMAIN: ${LIVE_DOMAIN}
+    command:
+      - sh
+      - -c
+      - |
+        apk add --no-cache jq >/dev/null || exit 1
+        while :; do
+          A=/letsencrypt/acme.json; O=/edge-certs/$$DOMAIN
+          if [ -s "$$A" ]; then
+            C=$$(jq -r --arg d "$$DOMAIN" '[.[] | .Certificates[]? | select(.domain.main == $$d)][0].certificate // empty' "$$A")
+            K=$$(jq -r --arg d "$$DOMAIN" '[.[] | .Certificates[]? | select(.domain.main == $$d)][0].key // empty' "$$A")
+            if [ -n "$$C" ] && [ -n "$$K" ]; then
+              mkdir -p "$$O"
+              echo "$$C" | base64 -d > "$$O/certificate.crt.new" && echo "$$K" | base64 -d > "$$O/privatekey.key.new"
+              chmod 644 "$$O/certificate.crt.new"; chmod 600 "$$O/privatekey.key.new"
+              if ! cmp -s "$$O/certificate.crt.new" "$$O/certificate.crt" 2>/dev/null; then
+                mv "$$O/privatekey.key.new" "$$O/privatekey.key"; mv "$$O/certificate.crt.new" "$$O/certificate.crt"
+                echo "$$(date -u) certificate for $$DOMAIN written"
+              else
+                rm -f "$$O"/*.new
+              fi
+            else
+              echo "$$(date -u) no certificate for $$DOMAIN in acme.json yet"
+            fi
+          fi
+          sleep $$([ -s "$$O/certificate.crt" ] && echo 21600 || echo 10)
+        done
+    volumes:
+      - traefik_acme:/letsencrypt:ro
+      - edge_certs:/edge-certs
+
   signaling:
     build: ../live-server
     restart: unless-stopped
@@ -23,19 +71,62 @@ services:
       LIVE_SIGNALING_SECRET: ${LIVE_SIGNALING_SECRET}
       MAX_VIEWERS_PER_CHANNEL: "3"
     expose: ["8080"]
+    labels:
+      traefik.enable: "${TRAEFIK_ENABLE:-false}"
+      traefik.docker.network: live-vps_default
+      # wss://<name>:8081/signal, and /live-health -> the server's /health.
+      traefik.http.routers.smon-signal.rule: Host(`${LIVE_DOMAIN}`) && (PathPrefix(`/signal`) || Path(`/live-health`))
+      traefik.http.routers.smon-signal.priority: "100"
+      traefik.http.routers.smon-signal.entrypoints: ${TRAEFIK_ENTRYPOINT:-monitoring}
+      traefik.http.routers.smon-signal.tls.certresolver: letsencrypt
+      traefik.http.routers.smon-signal.middlewares: smon-livehealth
+      traefik.http.middlewares.smon-livehealth.replacepathregex.regex: ^/live-health
+      traefik.http.middlewares.smon-livehealth.replacepathregex.replacement: /health
+      traefik.http.services.smon-signal.loadbalancer.server.port: "8080"
 
   coturn:
     image: coturn/coturn:latest
     restart: unless-stopped
     # Host networking: TURN relays on a wide UDP port range, which Docker port mapping handles badly.
     network_mode: host
-    # Starts as root only to read Caddy's certificate, then drops to nobody (proc-user in turnserver.conf).
+    # Starts as root only to read the certificate, then drops to nobody (proc-user in turnserver.conf).
     user: "0:0"
     command: ["-c", "/etc/coturn/turnserver.conf"]
     volumes:
       - ./turnserver.conf:/etc/coturn/turnserver.conf:ro
       - caddy_data:/caddy-data:ro
+      - edge_certs:/edge-certs:ro
+
+  panel:
+    profiles: ["panel"]
+    build:
+      context: ..                      # the bundle root: admin-web, server-core and .dockerignore
+      dockerfile: admin-web/Dockerfile
+    image: samarveer-monitoring-panel
+    restart: unless-stopped
+    env_file: [panel.env]
+    environment:
+      # Live view always uses this VPS's signaling + TURN (overrides any LIVE_* / KVS lines in panel.env).
+      LIVE_PROVIDER: self
+      LIVE_SIGNALING_URL: wss://${LIVE_PUBLIC_HOST}/signal
+      LIVE_SIGNALING_SECRET: ${LIVE_SIGNALING_SECRET}
+      LIVE_TURN_SECRET: ${LIVE_TURN_SECRET}
+      LIVE_TURN_HOST: ${LIVE_DOMAIN}
+      PORT: "3100"
+    expose: ["3100"]
+    depends_on: [signaling]
+    labels:
+      traefik.enable: "${TRAEFIK_ENABLE:-false}"
+      traefik.docker.network: live-vps_default
+      traefik.http.routers.smon-panel.rule: Host(`${PANEL_DOMAIN}`)
+      traefik.http.routers.smon-panel.entrypoints: ${TRAEFIK_ENTRYPOINT:-monitoring}
+      traefik.http.routers.smon-panel.tls.certresolver: letsencrypt
+      traefik.http.services.smon-panel.loadbalancer.server.port: "3100"
 
 volumes:
   caddy_data:
   caddy_config:
+  edge_certs:
+  traefik_acme:
+    external: true
+    name: ${TRAEFIK_ACME_VOLUME:-traefik_traefik-letsencrypt}

@@ -193,36 +193,48 @@ internal static class Setup
         Console.WriteLine("no screenshots and no live view. The employee must be informed under the company monitoring policy.");
         if (!opt.Has("yes") && !Confirm("Continue?")) return Fail("Cancelled; nothing was installed.");
 
-        Console.WriteLine($"Registering with {server} ...");
-        var client = new MonitoringApiClient(MonitoringApiClient.CreateHttp(server));
-        // Under msiexec the installer runs as SYSTEM: don't report that as the PC's user (the service reports
-        // the real interactive user in its heartbeats).
-        var windowsUser = WindowsIdentity.GetCurrent().IsSystem ? null : $"{Environment.UserDomainName}\\{Environment.UserName}";
-        var request = new RegisterRequest(DeviceInfo.MachineGuid(), DeviceInfo.MachineName, DeviceInfo.OsVersion(), DeviceInfo.AgentVersion,
-            windowsUser, null);
-        var result = await WithRetryAsync("Registering with the monitoring server", () => client.RegisterAsync(key, request));
-        var e = result.Employee;
-        Console.WriteLine($"   Device {(result.Created ? "registered" : "re-registered")}: {result.DeviceId}");
-        Console.WriteLine(e is null
-            ? "   Not assigned yet: assign this PC to its employee in the panel (Devices)."
-            : $"   Assigned (in the panel) to {e.Name} ({e.EmployeeNo})");
+        // MSI upgrade / move to another server (register-only): the running agent still holds the old token and server
+        // address, and if it re-registered meanwhile it would write them back over the new config. Stop it while we
+        // register and save, then start it again - also when registering fails, so the PC is never left unmonitored.
+        var restartAfter = opt.Has("register-only") && ServiceRunning();
+        if (restartAfter) StopServiceIfRunning();
+        try
+        {
+            Console.WriteLine($"Registering with {server} ...");
+            var client = new MonitoringApiClient(MonitoringApiClient.CreateHttp(server));
+            // Under msiexec the installer runs as SYSTEM: don't report that as the PC's user (the service reports
+            // the real interactive user in its heartbeats).
+            var windowsUser = WindowsIdentity.GetCurrent().IsSystem ? null : $"{Environment.UserDomainName}\\{Environment.UserName}";
+            var request = new RegisterRequest(DeviceInfo.MachineGuid(), DeviceInfo.MachineName, DeviceInfo.OsVersion(), DeviceInfo.AgentVersion,
+                windowsUser, null);
+            var result = await WithRetryAsync("Registering with the monitoring server", () => client.RegisterAsync(key, request));
+            var e = result.Employee;
+            Console.WriteLine($"   Device {(result.Created ? "registered" : "re-registered")}: {result.DeviceId}");
+            Console.WriteLine(e is null
+                ? "   Not assigned yet: assign this PC to its employee in the panel (Devices)."
+                : $"   Assigned (in the panel) to {e.Name} ({e.EmployeeNo})");
 
-        if (!opt.Has("no-service")) StopServiceIfRunning();
-        if (opt.Get("data-dir") is null) PrepareDataDir(dataDir); // locked-down ACL only for the real install
-        else Directory.CreateDirectory(dataDir);
-        var config = existing ?? new AgentConfig();
-        config.ServerUrl = server;
-        config.EmployeeId = e?.Id ?? "";
-        config.EmployeeName = e?.Name;
-        config.EmployeeNo = e?.EmployeeNo;
-        config.DeviceId = result.DeviceId;
-        config.DeviceToken = result.DeviceToken;
-        config.EnrollmentKey = key;
-        config.InstalledAt = DateTimeOffset.UtcNow;
-        config.Save(configFile);
-        Console.WriteLine($"   Config saved to {configFile}");
-        LogEvent($"Device {(result.Created ? "registered" : "re-registered")}: {result.DeviceId}" +
-                 (e is null ? ", not assigned yet (assign it in the panel)." : $", assigned to {e.Name} ({e.EmployeeNo})."), EventLogEntryType.Information, 1000);
+            if (!opt.Has("no-service")) StopServiceIfRunning();
+            if (opt.Get("data-dir") is null) PrepareDataDir(dataDir); // locked-down ACL only for the real install
+            else Directory.CreateDirectory(dataDir);
+            var config = existing ?? new AgentConfig();
+            config.ServerUrl = server;
+            config.EmployeeId = e?.Id ?? "";
+            config.EmployeeName = e?.Name;
+            config.EmployeeNo = e?.EmployeeNo;
+            config.DeviceId = result.DeviceId;
+            config.DeviceToken = result.DeviceToken;
+            config.EnrollmentKey = key;
+            config.InstalledAt = DateTimeOffset.UtcNow;
+            config.Save(configFile);
+            Console.WriteLine($"   Config saved to {configFile}");
+            LogEvent($"Device {(result.Created ? "registered" : "re-registered")}: {result.DeviceId}" +
+                     (e is null ? ", not assigned yet (assign it in the panel)." : $", assigned to {e.Name} ({e.EmployeeNo})."), EventLogEntryType.Information, 1000);
+        }
+        finally
+        {
+            if (restartAfter) StartServiceQuietly();
+        }
 
         if (opt.Has("no-service"))
         {
@@ -302,6 +314,31 @@ internal static class Setup
         Console.WriteLine("   Stopping the running agent ...");
         svc.Stop();
         svc.WaitForStatus(ServiceControllerStatus.Stopped, TimeSpan.FromSeconds(30));
+    }
+
+    private static bool ServiceRunning()
+    {
+        if (!ServiceExists()) return false;
+        using var svc = new ServiceController(AgentPaths.ServiceName);
+        return svc.Status is not ServiceControllerStatus.Stopped;
+    }
+
+    /// <summary>Start the agent again after register-only stopped it; never fails the install over it (recovery retries).</summary>
+    private static void StartServiceQuietly()
+    {
+        try
+        {
+            using var svc = new ServiceController(AgentPaths.ServiceName);
+            svc.Refresh();
+            if (svc.Status is ServiceControllerStatus.Running or ServiceControllerStatus.StartPending) return;
+            Console.WriteLine("   Starting the agent ...");
+            svc.Start();
+            svc.WaitForStatus(ServiceControllerStatus.Running, TimeSpan.FromSeconds(30));
+        }
+        catch (Exception ex)
+        {
+            LogEvent($"Could not start the agent again after registering: {ex.Message}", EventLogEntryType.Warning, 1004);
+        }
     }
 
     private static bool ServiceExists() =>

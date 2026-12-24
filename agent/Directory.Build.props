@@ -4,7 +4,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <LangVersion>latest</LangVersion>
-    <Version>0.5.4</Version>
+    <Version>0.5.5</Version>
     <Company>Samarveer</Company>
     <Product>Samarveer Monitoring Agent</Product>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>

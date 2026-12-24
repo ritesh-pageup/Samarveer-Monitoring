@@ -28,5 +28,23 @@ services:
       - ./turnserver.conf:/etc/coturn/turnserver.conf:ro
       - caddy_data:/caddy-data:ro
 
+  # "bash run.sh up panel": the panel image built from the pack.ps1 bundle (as on the VPS), with the dev settings.
+  panel:
+    profiles: ["panel"]
+    build:
+      context: ./.bundle
+      dockerfile: admin-web/Dockerfile
+    image: local-test-panel
+    env_file: [panel.env]
+    environment:
+      LIVE_PROVIDER: self
+      LIVE_SIGNALING_URL: wss://live.localhost:8443/signal
+      LIVE_SIGNALING_SECRET: ${LIVE_SIGNALING_SECRET}
+      LIVE_TURN_SECRET: ${LIVE_TURN_SECRET}
+      LIVE_TURN_HOST: ${HOST_IP}
+      RUN_WORKER: "false"   # don't take the dev stack's worker lock
+      PORT: "3100"
+    expose: ["3100"]
+
 volumes:
   caddy_data:
