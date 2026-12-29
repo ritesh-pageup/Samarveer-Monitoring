@@ -89,7 +89,7 @@ export default function TeamCard({ rows, ticks, nowPct, showTimeline, atWorkLabe
         </table>
       </div>
       <div className="mt-auto flex flex-wrap items-center justify-between gap-sm px-lg py-md border-t border-light-border">
-        <span className="font-body text-body-sm text-light-text-muted">Showing {shown.length} of {list.length} · needs attention first</span>
+        <span className="font-body text-body-sm text-light-text-muted">{`Showing ${shown.length} of ${list.length} · needs attention first`}</span>
         <Link href="/people" className="font-label text-label-md text-light-primary hover:underline">View all {rows.length} people →</Link>
       </div>
     </section>

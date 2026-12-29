@@ -23,13 +23,14 @@ export {
 export { formatCell, fmtDuration, describeFilters } from './format.js';
 export { createKvsClient, connectionConfig, ensureChannel, awsClockOffsetMs } from './kvs.js';
 export {
-  previewSettings, startPreviewView, previewHeartbeat, stopPreviewView, previewCommandForAgent, markPreviewReady, sweepPreviews,
+  previewSettings, startPreviewView, updatePreviewView, forgetOpenViewCache, previewHeartbeat, stopPreviewView, previewCommandForAgent, markPreviewReady, sweepPreviews,
   previewUsedToday, mergeAgentCommands, MAX_PREVIEW_CARDS, MIN_PREVIEW_AGENT, PREVIEW_HEARTBEAT_SECONDS,
 } from './livePreview.js';
+export { maxScreensPerAdmin } from './screens.js';
 export { createLiveProvider, liveProviderName, signSignalingToken, turnCredentials, selfIceServers } from './liveProvider.js';
 export {
   liveSettings, masterConfig, liveUsageToday, startLiveSession, liveHeartbeat, stopLiveSession, changeLiveQuality,
-  sweepLiveSessions, listLiveSessions, activeLiveSession, liveCommandForAgent, markAgentReady, LIVE_HEARTBEAT_SECONDS, LIVE_QUALITIES, encoderSettings,
+  sweepLiveSessions, listLiveSessions, activeLiveSession, activeLiveSessions, liveCommandForAgent, MIN_MULTI_VIEWER_AGENT, markAgentReady, LIVE_HEARTBEAT_SECONDS, LIVE_QUALITIES, encoderSettings,
 } from './live.js';
 export { assertEnv, checkEnv } from './config.js';
 export { startWorker } from './worker.js';

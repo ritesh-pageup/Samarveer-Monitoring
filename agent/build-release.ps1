@@ -12,11 +12,13 @@ param(
   [string]$CertThumbprint,
   [string]$PfxPath,
   [switch]$SkipSign,
-  [string]$TimestampUrl = 'http://timestamp.digicert.com'
+  [string]$TimestampUrl = 'http://timestamp.digicert.com',
+  # Output folder under the Monitoring folder (default dist). E.g. -DistDir dev_dist for a test build that leaves dist alone.
+  [string]$DistDir = 'dist'
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
-$dist = Join-Path $root 'dist'
+$dist = Join-Path $root $DistDir
 [xml]$props = Get-Content (Join-Path $PSScriptRoot 'Directory.Build.props')
 $version = $props.Project.PropertyGroup.Version
 if (-not $SkipSign -and -not $CertThumbprint -and -not $PfxPath) { throw 'Pass -CertThumbprint or -PfxPath (or -SkipSign for an unsigned dev build).' }
@@ -45,7 +47,7 @@ function Sign-Files([string[]]$Files) {
 }
 
 Write-Host "== Publishing agent $version" -ForegroundColor Cyan
-& (Join-Path $PSScriptRoot 'publish.ps1')
+& (Join-Path $PSScriptRoot 'publish.ps1') -Out (Join-Path $dist 'agent')
 $exes = Get-ChildItem (Join-Path $dist 'agent') -Filter *.exe | ForEach-Object FullName
 
 Write-Host "== Signing executables" -ForegroundColor Cyan
@@ -53,10 +55,26 @@ Sign-Files $exes
 
 Write-Host "== Building MSI" -ForegroundColor Cyan
 $wixproj = Join-Path $root 'installer\Monitoring.Installer.wixproj'
-dotnet build $wixproj -c Release -nologo -v q "-p:AgentVersion=$version" "-p:DistDir=$(Join-Path $dist 'agent')"
+# --no-incremental: a changed AgentVersion / DistDir alone does not make MSBuild rebuild, and a reused MSI from the last
+# build (still carrying the old ProductVersion) installs as a no-op "reconfigure" instead of an upgrade.
+dotnet build $wixproj -c Release -nologo -v q --no-incremental "-p:AgentVersion=$version" "-p:DistDir=$(Join-Path $dist 'agent')"
 if ($LASTEXITCODE) { throw 'MSI build failed' }
 $msi = Join-Path $dist "SamarveerMonitoringAgent-$version.msi"
 Copy-Item (Join-Path $root 'installer\bin\Release\SamarveerMonitoringAgent.msi') $msi -Force
+
+# The MSI must carry this version, or Windows treats it as the already-installed product and replaces nothing.
+$wi = New-Object -ComObject WindowsInstaller.Installer
+$db = $wi.GetType().InvokeMember('OpenDatabase', 'InvokeMethod', $null, $wi, @([string](Resolve-Path $msi).Path, [int]0))
+$view = $db.GetType().InvokeMember('OpenView', 'InvokeMethod', $null, $db, @("SELECT Value FROM Property WHERE Property='ProductVersion'"))
+$view.GetType().InvokeMember('Execute', 'InvokeMethod', $null, $view, $null)
+$rec = $view.GetType().InvokeMember('Fetch', 'InvokeMethod', $null, $view, $null)
+$msiVersion = $rec.GetType().InvokeMember('StringData', 'GetProperty', $null, $rec, 1)
+$view.GetType().InvokeMember('Close', 'InvokeMethod', $null, $view, $null)
+foreach ($o in @($rec, $view, $db, $wi)) { if ($o) { [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($o) } }
+$rec = $view = $db = $wi = $null
+[GC]::Collect(); [GC]::WaitForPendingFinalizers() # free the MSI file before signing it
+if ([string]$msiVersion -ne [string]$version) { throw "The MSI says ProductVersion $msiVersion, expected $version" }
+Write-Host "MSI ProductVersion: $msiVersion"
 
 Write-Host "== Signing MSI" -ForegroundColor Cyan
 Sign-Files @($msi)

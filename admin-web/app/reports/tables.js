@@ -359,7 +359,7 @@ export function SessionsTable({ groups, total, footer }) {
                     <tr className={`cursor-pointer ${gOpen ? 'bg-light-surface-muted/60' : 'hover:bg-light-surface-muted/40'}`} onClick={() => toggle(`g:${g.key}`)}>
                       <td className="pl-md pr-sm py-md"><span className="flex items-center gap-sm">{chev(gOpen)}
                         <span className="inline-flex items-center justify-center w-[32px] h-[32px] rounded-md bg-light-surface-muted border border-light-border font-label text-[11px] text-light-text-muted">{groupInitials(g.name)}</span>
-                        <span><span className={`block font-label text-label-lg ${g.key === 'none' ? 'text-status-idle-text' : 'text-light-text'}`}>{g.name}</span><span className="block font-body text-body-sm text-light-text-muted">{g.people} {g.people === 1 ? 'person' : 'people'} · {g.sessions} sessions</span></span></span>
+                        <span><span className={`block font-label text-label-lg ${g.key === 'none' ? 'text-status-idle-text' : 'text-light-text'}`}>{g.name}</span><span className="block font-body text-body-sm text-light-text-muted">{g.people} {g.people === 1 ? 'person' : 'people'} · {g.sessions} session{g.sessions === 1 ? '' : 's'}</span></span></span>
                       </td>
                       {cells(g.v, `${g.pcs} PC${g.pcs === 1 ? '' : 's'}`, endedSummary(g.unexpected), true)}
                     </tr>
@@ -400,7 +400,7 @@ export function SessionsTable({ groups, total, footer }) {
               );
             })}
             <tr className="bg-light-surface-muted/70 font-semibold">
-              <td className="pl-lg pr-sm py-md font-label text-label-lg text-light-text">All employees · {total.sessions} sessions</td>
+              <td className="pl-lg pr-sm py-md font-label text-label-lg text-light-text">All employees · {total.sessions} session{total.sessions === 1 ? '' : 's'}</td>
               {cells(total.v, `${total.pcs} PCs`, endedSummary(total.unexpected), true)}
             </tr>
           </tbody>

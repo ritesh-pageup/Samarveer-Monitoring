@@ -51,7 +51,15 @@ export default function AlertsBoard({ rows, types }) {
         </div>
       </div>
       {list.length === 0 ? (
-        <p className="px-lg py-2xl text-center font-body text-body-md text-light-text-muted border-t border-light-border">{tab === 'open' ? 'Nothing open: every alert in this period is handled.' : 'No alerts match.'}</p>
+        <div className="px-lg py-2xl flex flex-col items-center gap-sm text-center font-body text-body-md text-light-text-muted border-t border-light-border">
+          {/* "Nothing open" only when nothing is open at all: a search or type filter that finds nothing says so. */}
+          {q || type ? (
+            <>
+              <p>No {tab === 'open' ? 'open ' : ''}alerts match {q ? <>&ldquo;{q}&rdquo;</> : 'this type'}.</p>
+              <button type="button" onClick={() => { setQ(''); setType(''); setPage(1); }} className="font-label text-label-md text-light-primary hover:underline">Clear search and filters</button>
+            </>
+          ) : <p>{tab === 'open' ? 'Nothing open: every alert in this period is handled.' : 'No alerts in this period.'}</p>}
+        </div>
       ) : (
         <ul className="border-t border-light-border divide-y divide-light-border">
           {list.slice((cur - 1) * PER, cur * PER).map((r) => (
@@ -67,7 +75,7 @@ export default function AlertsBoard({ rows, types }) {
                 <span className="min-w-0"><span className="block font-label text-label-lg text-light-text">{r.title}</span><span className="block font-body text-body-sm text-light-text-muted">{r.sub}</span></span>
               </span>
               <span className="md:justify-self-end">
-                {r.open ? <button type="button" disabled={pending} onClick={() => ack(r)} className="px-base py-xs rounded-md bg-light-text text-light-surface font-label text-label-md hover:opacity-90 disabled:opacity-50">Acknowledge</button>
+                {r.open ? <button type="button" disabled={pending} onClick={() => ack(r)} aria-label={`Acknowledge: ${r.title}${r.who ? ` (${r.who})` : r.pcName ? ` (${r.pcName})` : ''}`} className="px-base py-xs rounded-md bg-light-text text-light-surface font-label text-label-md hover:opacity-90 disabled:opacity-50">Acknowledge</button>
                   : r.ackText ? <span className="inline-flex items-center gap-xs font-body text-body-sm text-light-text-muted"><Check className="w-[14px] h-[14px] text-status-working-text" aria-hidden="true" />{r.ackText}</span>
                     : <span className="font-body text-body-sm text-light-text-muted">{r.closedText}</span>}
               </span>

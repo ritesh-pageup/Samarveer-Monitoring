@@ -13,6 +13,7 @@ import { connectionConfig, createKvsClient, ensureChannel } from './kvs.js';
  *   LIVE_SIGNALING_SECRET  shared with the signaling server (>= 32 chars): signs the connect tokens
  *   LIVE_TURN_SECRET       coturn's static-auth-secret (TURN REST API credentials)
  *   LIVE_TURN_HOST         default: the signaling URL's host
+ *   LIVE_TURN_PORT / LIVE_TURNS_PORT  coturn's ports (default 3478 / 5349; a second, dev coturn on the same VPS uses others)
  *   LIVE_TURN_TTL_SECONDS  TURN credential lifetime (default 12 h: coturn re-checks it when a relay is refreshed,
  *                          so it must outlast the longest live session)
  *
@@ -55,11 +56,13 @@ export function turnCredentials(secret, id, ttlSeconds, now = Date.now()) {
 export function selfIceServers(env, id, now = Date.now()) {
   const host = env.LIVE_TURN_HOST || new URL(env.LIVE_SIGNALING_URL).hostname;
   const ttl = Number(env.LIVE_TURN_TTL_SECONDS || 43200);
+  const port = Number(env.LIVE_TURN_PORT || 3478);
+  const tlsPort = Number(env.LIVE_TURNS_PORT || 5349);
   const { username, credential } = turnCredentials(env.LIVE_TURN_SECRET, id, ttl, now);
   return [
-    { urls: [`stun:${host}:3478`] },
-    // UDP first (best for video); TCP and TLS on 5349 for networks that block UDP.
-    { urls: [`turn:${host}:3478?transport=udp`, `turn:${host}:3478?transport=tcp`, `turns:${host}:5349?transport=tcp`], username, credential },
+    { urls: [`stun:${host}:${port}`] },
+    // UDP first (best for video); TCP, and TLS for networks that block UDP.
+    { urls: [`turn:${host}:${port}?transport=udp`, `turn:${host}:${port}?transport=tcp`, `turns:${host}:${tlsPort}?transport=tcp`], username, credential },
   ];
 }
 

@@ -18,7 +18,9 @@ export function timelineBars(people, { dayStartMs, nowMs, hours = [8, 20], fixed
     const last = p.group === 'break' ? nowMs : w.at(-1).end.getTime();
     return [p.id, p.timeline
       .filter((s) => s.state !== 'sleep' && s.group !== 'offline' && (s.group !== 'break' || (s.end.getTime() > first && s.start.getTime() < last)))
-      .map((s) => (s.group === 'break' ? { ...s, start: new Date(Math.max(first, s.start.getTime())), end: new Date(Math.min(last, s.end.getTime())) } : s))];
+      .map((s) => (s.group === 'break' ? { ...s, start: new Date(Math.max(first, s.start.getTime())), end: new Date(Math.min(last, s.end.getTime())) } : s))
+      // Under a minute: nothing to show (they drew as zero-length "On break 12:39–12:39" slivers)
+      .filter((s) => s.end.getTime() - s.start.getTime() >= 60000)];
   }));
   let [lo, hi] = hours;
   if (!fixed) {

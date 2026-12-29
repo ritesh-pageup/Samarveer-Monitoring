@@ -39,7 +39,8 @@ test('periods: day, ISO week, month, custom range, limits', () => {
   const m = core.resolvePeriod({ period: 'month', date: '2026-02-10' });
   assert.deepEqual([m.from, m.to], ['2026-02-01', '2026-02-28']);
   assert.equal(core.resolvePeriod({ period: 'range', from: '2026-11-01', to: '2026-11-03' }).days, 3);
-  assert.throws(() => core.resolvePeriod({ period: 'range', from: '2026-11-05', to: '2026-11-01' }), /on or before/);
+  // A reversed range is read the right way round (QA: it used to show "this week" instead).
+  assert.deepEqual(['from', 'to'].map((k) => core.resolvePeriod({ period: 'range', from: '2026-11-05', to: '2026-11-01' })[k]), ['2026-11-01', '2026-11-05']);
   assert.throws(() => core.resolvePeriod({ period: 'range', from: '2026-01-01', to: '2026-12-31' }), /at most/);
   assert.throws(() => core.resolvePeriod({ period: 'year' }), { statusCode: 400 });
   assert.equal(core.resolvePeriod({ period: 'day' }, '2026-12-04').from, '2026-12-04');

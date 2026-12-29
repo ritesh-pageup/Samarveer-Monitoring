@@ -6,22 +6,42 @@ using SIPSorceryMedia.Abstractions;
 namespace Samarveer.Monitoring.Helper;
 
 /// <summary>
-/// Sits on the device's KVS signaling channel as MASTER. A viewer (admin browser) sends an SDP offer; we
-/// answer, exchange ICE candidates and stream the screen as VP8 (SIPSorcery + libvpx) until the viewer
-/// leaves, the peer fails, or the desktop stops being interactive (lock / UAC / logoff).
-/// One viewer at a time: a new offer replaces the current viewer.
+/// Sits on the device's signaling channel as MASTER. Each viewer (an admin's browser tab) sends an SDP offer; we
+/// answer, exchange ICE candidates and stream the screen as VP8 (SIPSorcery + libvpx) until that viewer leaves, its
+/// peer fails, or the desktop stops being interactive (lock / UAC / logoff).
+/// Several viewers at once (0.5.6): the screen is captured and encoded ONCE per frame and the same VP8 frame is sent
+/// to every connected viewer, so extra viewers cost upload bandwidth, not CPU. A viewer that reconnects (same client
+/// id) replaces its old peer; past <see cref="MaxViewers"/> the oldest viewer is dropped.
 /// </summary>
 public sealed class LivePublisher(Action<string> log)
 {
-    private PeerSession? _session;
+    public const int MaxViewers = 10;
+    private static readonly TimeSpan KeyframeInterval = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan MinKeyframeGap = TimeSpan.FromMilliseconds(500); // limit request storms
+
+    private readonly Lock _gate = new();                 // guards _peers, _loop*, _wasStreaming
+    private readonly Dictionary<string, PeerSession> _peers = new();
+    private bool _wasStreaming;
+    private LiveMasterConfig? _config;                   // encoder settings for the next frame loop
+    private CancellationTokenSource? _loopCts;
+    private Task? _loop;
+    private volatile int _pendingFps;
+    private volatile int _pendingKbps;
+    private volatile bool _reconfigure;
+    private volatile int _currentFps;                    // what the running frame loop encodes at (0 = no loop)
+    private volatile int _currentKbps;
+    private int _keyframeRequested = 1;
+    private int _requestedKeyframes;
+
     public event Action<bool>? StreamingChanged;
-    public bool IsStreaming => _session?.Streaming == true;
+    public bool IsStreaming { get { lock (_gate) return _peers.Values.Any(p => p.Streaming); } }
     public bool SignalingConnected { get; private set; }
 
-    /// <summary>Connect with this config and serve viewers until the socket closes (KVS GO_AWAY / expiry) or ct.
+    /// <summary>Connect with this config and serve viewers until the socket closes (GO_AWAY / expiry) or ct.
     /// <paramref name="connected"/> runs once the signaling socket is open.</summary>
     public async Task RunAsync(LiveMasterConfig config, CancellationToken ct, Action? connected = null)
     {
+        _config = config;
         await using var signaling = new KvsSignaling(log);
         await signaling.ConnectAsync(config.SignalingUrl, ct);
         SignalingConnected = true;
@@ -35,11 +55,12 @@ public sealed class LivePublisher(Action<string> log)
                 switch (msg.Type)
                 {
                     case "SDP_OFFER" when msg.SenderClientId is not null && msg.Payload is not null:
-                        await StartSessionAsync(signaling, config, msg.SenderClientId, msg.Payload, ct);
+                        await StartPeerAsync(signaling, config, msg.SenderClientId, msg.Payload, ct);
                         break;
-                    case "ICE_CANDIDATE" when msg.Payload is not null:
-                        var current = _session;
-                        if (current is not null && current.ViewerId == msg.SenderClientId) current.AddRemoteCandidate(msg.Payload);
+                    case "ICE_CANDIDATE" when msg.Payload is not null && msg.SenderClientId is not null:
+                        PeerSession? peer;
+                        lock (_gate) _peers.TryGetValue(msg.SenderClientId, out peer);
+                        peer?.AddRemoteCandidate(msg.Payload);
                         break;
                     case "GO_AWAY":
                     case "RECONNECT_ICE_SERVER":
@@ -54,67 +75,195 @@ public sealed class LivePublisher(Action<string> log)
         finally
         {
             SignalingConnected = false;
-            // The peer connection keeps streaming without signaling; only stop it when we are shutting down.
+            // Peer connections keep streaming without signaling; only stop them when we are shutting down.
             if (ct.IsCancellationRequested) StopSession("publisher stopping");
         }
     }
 
+    /// <summary>Stop streaming to every viewer.</summary>
     public void StopSession(string why)
     {
-        var s = Interlocked.Exchange(ref _session, null);
-        if (s is null) return;
-        log($"stopping stream: {why}");
-        s.Dispose();
-        StreamingChanged?.Invoke(false);
+        PeerSession[] all;
+        lock (_gate)
+        {
+            all = [.. _peers.Values];
+            _peers.Clear();
+            _loopCts?.Cancel();
+        }
+        if (all.Length > 0) log($"stopping stream to {all.Length} viewer(s): {why}");
+        foreach (var p in all) p.Dispose();
+        UpdateStreaming();
     }
 
-    /// <summary>Change the live encoder's FPS / bitrate mid-session (quality switch), without reconnecting.</summary>
-    public void Reconfigure(int fps, int targetKbps) => _session?.Reconfigure(fps, targetKbps);
-
-    private async Task StartSessionAsync(KvsSignaling signaling, LiveMasterConfig config, string viewerId, JsonNode offer, CancellationToken ct)
+    /// <summary>Change the encoder's FPS / bitrate mid-stream (quality switch) for every viewer, without reconnecting.</summary>
+    public void Reconfigure(int fps, int targetKbps)
     {
-        StopSession("new viewer");
-        log($"offer from viewer {viewerId}");
-        var session = new PeerSession(viewerId, config, signaling, log, ct);
-        session.Ended += why => { if (ReferenceEquals(_session, session)) StopSession(why); };
-        session.Started += () => StreamingChanged?.Invoke(true);
-        _session = session;
-        await session.AnswerAsync(offer);
+        fps = Math.Clamp(fps, 1, 30);
+        targetKbps = Math.Clamp(targetKbps, 100, 8000);
+        // The server repeats the quality in every live heartbeat: only a real change re-creates the encoder.
+        if (_reconfigure ? fps == _pendingFps && targetKbps == _pendingKbps : fps == _currentFps && targetKbps == _currentKbps) return;
+        if (_currentFps != 0) log($"live: quality change requested -> {fps} FPS, {targetKbps} kbps");
+        _pendingFps = fps;
+        _pendingKbps = targetKbps;
+        _reconfigure = true;
     }
 
+    private async Task StartPeerAsync(KvsSignaling signaling, LiveMasterConfig config, string viewerId, JsonNode offer, CancellationToken ct)
+    {
+        var peer = new PeerSession(viewerId, config, signaling, log, ct);
+        PeerSession? replaced, evicted = null;
+        int count;
+        lock (_gate)
+        {
+            _peers.Remove(viewerId, out replaced);
+            if (_peers.Count >= MaxViewers)
+            {
+                evicted = _peers.Values.MinBy(p => p.CreatedAt);
+                if (evicted is not null) _peers.Remove(evicted.ViewerId);
+            }
+            _peers[viewerId] = peer;
+            count = _peers.Count;
+        }
+        if (replaced is not null) { log($"viewer {viewerId} reconnected: replacing its old peer"); replaced.Dispose(); }
+        if (evicted is not null) { log($"too many viewers: dropping the oldest ({evicted.ViewerId})"); evicted.Dispose(); }
+        log($"offer from viewer {viewerId} ({count} viewer(s))");
+        peer.Connected += () => { Interlocked.Exchange(ref _keyframeRequested, 1); UpdateStreaming(); EnsureLoop(); };
+        peer.KeyframeRequested += () => Interlocked.Exchange(ref _keyframeRequested, 1);
+        peer.Ended += why => RemovePeer(peer, why);
+        await peer.AnswerAsync(offer);
+    }
+
+    private void RemovePeer(PeerSession peer, string why)
+    {
+        bool removed;
+        lock (_gate)
+        {
+            removed = _peers.TryGetValue(peer.ViewerId, out var cur) && ReferenceEquals(cur, peer) && _peers.Remove(peer.ViewerId);
+        }
+        if (removed) log($"viewer {peer.ViewerId} left: {why}");
+        peer.Dispose();
+        UpdateStreaming();
+    }
+
+    /// <summary>Raise StreamingChanged when the first viewer starts receiving video or the last one stops.</summary>
+    private void UpdateStreaming()
+    {
+        bool now, changed;
+        lock (_gate)
+        {
+            now = _peers.Values.Any(p => p.Streaming);
+            changed = now != _wasStreaming;
+            _wasStreaming = now;
+        }
+        if (changed) StreamingChanged?.Invoke(now);
+    }
+
+    private void EnsureLoop()
+    {
+        lock (_gate)
+        {
+            if (_loop is not null) return;
+            var cts = new CancellationTokenSource();
+            _loopCts = cts;
+            _loop = Task.Run(() => FrameLoopAsync(cts));
+        }
+    }
+
+    /// <summary>Capture + encode once per frame, send to every connected viewer. Runs while any viewer is connected.</summary>
+    private async Task FrameLoopAsync(CancellationTokenSource cts)
+    {
+        var ct = cts.Token;
+        var cfg = _config;
+        var fps = Math.Clamp(cfg?.Fps ?? 10, 1, 30);
+        var kbps = cfg?.TargetKbps ?? 900;
+        var maxWidth = cfg?.MaxWidth ?? 1280;
+        if (_reconfigure) { _reconfigure = false; fps = _pendingFps; kbps = _pendingKbps; }
+        _currentFps = fps;
+        _currentKbps = kbps;
+        var encoder = new Vp8Encoder(kbps, fps); // owned by this loop only: created and freed on this task
+        var rtpUnits = (uint)(90000 / fps);      // VP8 RTP clock is 90 kHz
+        var frames = 0;
+        var lastKey = DateTime.MinValue;
+        Interlocked.Exchange(ref _keyframeRequested, 1);
+        try
+        {
+            using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(1000.0 / fps));
+            do
+            {
+                PeerSession[] targets;
+                lock (_gate)
+                {
+                    targets = _peers.Values.Where(p => p.Streaming).ToArray();
+                    if (targets.Length == 0) return; // finally clears _loop under the gate
+                }
+                var frame = ScreenCapture.CaptureBgra(maxWidth);
+                if (frame is null) { StopSession("desktop not interactive (locked / secure desktop)"); return; }
+                if (_reconfigure)
+                {
+                    _reconfigure = false;
+                    fps = _pendingFps;
+                    kbps = _pendingKbps;
+                    _currentFps = fps;
+                    _currentKbps = kbps;
+                    encoder.Dispose();
+                    encoder = new Vp8Encoder(kbps, fps);
+                    rtpUnits = (uint)(90000 / fps);
+                    timer.Period = TimeSpan.FromMilliseconds(1000.0 / fps);
+                    lastKey = DateTime.MinValue; // a fresh encoder starts with a keyframe
+                    log($"live: now {fps} FPS, {kbps} kbps");
+                }
+                var sinceKey = DateTime.UtcNow - lastKey;
+                var requested = Volatile.Read(ref _keyframeRequested) == 1 && sinceKey >= MinKeyframeGap;
+                if (requested || sinceKey >= KeyframeInterval)
+                {
+                    if (requested) { Interlocked.Exchange(ref _keyframeRequested, 0); _requestedKeyframes++; }
+                    encoder.ForceKeyFrame();
+                    lastKey = DateTime.UtcNow;
+                }
+                var encoded = encoder.Encode(frame.Width, frame.Height, frame.Pixels);
+                if (encoded is { Length: > 0 } && !ct.IsCancellationRequested)
+                    foreach (var p in targets) p.Send(rtpUnits, encoded);
+                if (++frames % 100 == 0)
+                    log($"sent {frames} frames ({frame.Width}x{frame.Height}) to {targets.Length} viewer(s), keyframes on request: {_requestedKeyframes}");
+            }
+            while (await timer.WaitForNextTickAsync(ct));
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex) { StopSession($"capture failed: {ex.Message}"); }
+        finally
+        {
+            encoder.Dispose();
+            bool restart;
+            lock (_gate)
+            {
+                if (ReferenceEquals(_loopCts, cts)) { _loop = null; _loopCts = null; _currentFps = 0; _currentKbps = 0; }
+                // A viewer connected while this loop was finishing (or right after a stop): start a fresh one for it.
+                restart = _loop is null && _peers.Values.Any(p => p.Streaming);
+            }
+            cts.Dispose();
+            if (restart) EnsureLoop();
+        }
+    }
+
+    /// <summary>One viewer's peer connection. Sends what the shared frame loop encodes.</summary>
     private sealed class PeerSession : IDisposable
     {
         private readonly RTCPeerConnection _pc;
-        private Vp8Encoder _encoder; // swapped on a mid-session quality change (under _encoderLock)
-        private volatile int _currentFps;
-        private volatile int _currentKbps;
-        private volatile int _pendingFps;
-        private volatile int _pendingKbps;
-        private volatile bool _reconfigure;
-        // libvpx is not thread-safe and must never be freed while a frame is being encoded: Stop/peer-close
-        // arrive on other threads while the frame loop is mid-encode (that crashed the helper in vpxmd.dll).
-        // Encoding and disposal therefore share this lock, and the loop checks _encoderDisposed inside it.
-        private readonly Lock _encoderLock = new();
-        private bool _encoderDisposed;
         private readonly KvsSignaling _signaling;
-        private readonly LiveMasterConfig _config;
         private readonly Action<string> _log;
         private readonly CancellationTokenSource _cts;
         private int _ended;
-        private int _keyframeRequested = 1; // first frame is a keyframe
-        private static readonly TimeSpan KeyframeInterval = TimeSpan.FromSeconds(10);
-        private static readonly TimeSpan MinKeyframeGap = TimeSpan.FromMilliseconds(500); // limit request storms
-        private int _requestedKeyframes;
 
         public string ViewerId { get; }
+        public DateTime CreatedAt { get; } = DateTime.UtcNow;
         public bool Streaming { get; private set; }
         public event Action<string>? Ended;
-        public event Action? Started;
+        public event Action? Connected;
+        public event Action? KeyframeRequested;
 
         public PeerSession(string viewerId, LiveMasterConfig config, KvsSignaling signaling, Action<string> log, CancellationToken outer)
         {
             ViewerId = viewerId;
-            _config = config;
             _signaling = signaling;
             _log = log;
             _cts = CancellationTokenSource.CreateLinkedTokenSource(outer);
@@ -127,38 +276,32 @@ public sealed class LivePublisher(Action<string> log)
                 if (url.StartsWith("turns:", StringComparison.OrdinalIgnoreCase) && url.Contains("transport=udp")) continue;
                 rtcConfig.iceServers.Add(new RTCIceServer { urls = url, username = s.Username, credential = s.Credential });
             }
-            _currentFps = Math.Clamp(config.Fps, 1, 30);
-            _currentKbps = config.TargetKbps;
-            _encoder = new Vp8Encoder(_currentKbps, _currentFps);
             _pc = new RTCPeerConnection(rtcConfig);
             _pc.addTrack(new MediaStreamTrack(Vp8Encoder.SdpFormat, MediaStreamStatusEnum.SendOnly));
-            // Plan change C3: a keyframe when the viewer asks for one (RTCP PLI/FIR, e.g. after packet loss or
-            // when its decoder starts), in addition to the regular one every KeyframeInterval.
+            // A keyframe when the viewer asks for one (RTCP PLI/FIR, e.g. after packet loss or when its decoder starts).
             _pc.OnReceiveReport += (_, media, rtcp) =>
             {
                 if (media != SDPMediaTypesEnum.video || rtcp?.FeedbackMessages is not { Count: > 0 } fbs) return;
                 foreach (var fb in fbs)
                     if (fb.Header.PacketType == RTCPReportTypesEnum.PSFB &&
                         fb.Header.PayloadFeedbackMessageType is PSFBFeedbackTypesEnum.PLI or PSFBFeedbackTypesEnum.FIR)
-                        Interlocked.Exchange(ref _keyframeRequested, 1);
+                        KeyframeRequested?.Invoke();
             };
             _pc.onicecandidate += c =>
             {
                 if (c is null || _cts.IsCancellationRequested) return;
-                _log($"local candidate {c.type} {c.protocol} {c.address}:{c.port}");
+                _log($"[{Short}] local candidate {c.type} {c.protocol} {c.address}:{c.port}");
                 var line = "candidate:" + c.candidate?.Replace("candidate:", "");
-                _log("send " + line);
                 _signaling.SendAsync("ICE_CANDIDATE", ViewerId, new { candidate = line, sdpMid = c.sdpMid ?? "0", sdpMLineIndex = (int)c.sdpMLineIndex }, _cts.Token)
                     .ContinueWith(t => _log("ICE_CANDIDATE send failed: " + t.Exception?.GetBaseException().Message), TaskContinuationOptions.OnlyOnFaulted);
             };
             _pc.onconnectionstatechange += state =>
             {
-                _log($"peer {state}");
+                _log($"[{Short}] peer {state}");
                 if (state == RTCPeerConnectionState.connected && !Streaming)
                 {
                     Streaming = true;
-                    Started?.Invoke();
-                    _ = Task.Run(() => FrameLoopAsync(_cts.Token));
+                    Connected?.Invoke();
                 }
                 else if (state is RTCPeerConnectionState.failed or RTCPeerConnectionState.closed or RTCPeerConnectionState.disconnected)
                 {
@@ -166,6 +309,8 @@ public sealed class LivePublisher(Action<string> log)
                 }
             };
         }
+
+        private string Short => ViewerId.Length > 8 ? ViewerId[..8] : ViewerId;
 
         public async Task AnswerAsync(JsonNode offer)
         {
@@ -175,26 +320,27 @@ public sealed class LivePublisher(Action<string> log)
                 sdp = offer["sdp"]?.GetValue<string>() ?? throw new InvalidDataException("offer without sdp"),
             });
             if (result != SetDescriptionResultEnum.OK) { End($"bad offer: {result}"); return; }
-            // Let ICE gathering finish (STUN srflx + TURN relay usually take < 1 s) so the answer SDP itself
-            // carries every candidate. Candidates trickled after the answer were observed not to reach a
-            // browser viewer through KVS; with them in the SDP, relay-only viewers still connect.
-            var gathered = new TaskCompletionSource();
+            // Let ICE gathering finish (STUN srflx + TURN relay usually take < 1 s) so the answer SDP itself carries
+            // every candidate: relay-only viewers then connect even if trickled candidates get lost.
+            // RunContinuationsAsynchronously: SIPSorcery raises "complete" inside its own gathering task, and createAnswer
+            // below waits for that task. Continuing inline on its thread deadlocked until its 30 s gather timeout.
+            var gathered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             _pc.onicegatheringstatechange += st => { if (st == RTCIceGatheringState.complete) gathered.TrySetResult(); };
             if (_pc.iceGatheringState != RTCIceGatheringState.complete)
                 await Task.WhenAny(gathered.Task, Task.Delay(TimeSpan.FromSeconds(3)));
+            if (_ended == 1) return;
             var answer = _pc.createAnswer(null);
             var types = System.Text.RegularExpressions.Regex.Matches(answer.sdp, @"typ (\w+)").Select(m => m.Groups[1].Value);
-            _log("answer candidates: " + string.Join(",", types.GroupBy(t => t).Select(g => $"{g.Key}x{g.Count()}")));
+            _log($"[{Short}] answer candidates: " + string.Join(",", types.GroupBy(t => t).Select(g => $"{g.Key}x{g.Count()}")));
             await _pc.setLocalDescription(answer);
             await _signaling.SendAsync("SDP_ANSWER", ViewerId, new { type = "answer", sdp = answer.sdp }, _cts.Token);
-            _log("answer sent");
+            _log($"[{Short}] answer sent");
         }
 
         public void AddRemoteCandidate(JsonNode c)
         {
             var cand = c["candidate"]?.GetValue<string>();
-            if (string.IsNullOrWhiteSpace(cand)) return;
-            _log("remote candidate " + System.Text.RegularExpressions.Regex.Match(cand, @"typ (\w+)").Groups[1].Value + " " + cand.Split(' ').ElementAtOrDefault(2));
+            if (string.IsNullOrWhiteSpace(cand) || _ended == 1) return;
             _pc.addIceCandidate(new RTCIceCandidateInit
             {
                 candidate = cand,
@@ -203,67 +349,11 @@ public sealed class LivePublisher(Action<string> log)
             });
         }
 
-        /// <summary>Queue a mid-session change of the encoder's FPS / bitrate; the frame loop applies it on its next tick.</summary>
-        public void Reconfigure(int fps, int targetKbps)
+        public void Send(uint rtpUnits, byte[] encoded)
         {
-            fps = Math.Clamp(fps, 1, 30);
-            targetKbps = Math.Clamp(targetKbps, 100, 8000);
-            if (fps == _currentFps && targetKbps == _currentKbps) return;
-            _pendingFps = fps;
-            _pendingKbps = targetKbps;
-            _reconfigure = true;
-            _log($"live: quality change requested -> {fps} FPS, {targetKbps} kbps");
-        }
-
-        private async Task FrameLoopAsync(CancellationToken ct)
-        {
-            var fps = _currentFps;
-            var interval = TimeSpan.FromMilliseconds(1000.0 / fps);
-            var rtpUnits = (uint)(90000 / fps); // VP8 RTP clock is 90 kHz
-            using var timer = new PeriodicTimer(interval);
-            var frames = 0;
-            var lastKey = DateTime.MinValue;
-            try
-            {
-                do
-                {
-                    var frame = ScreenCapture.CaptureBgra(_config.MaxWidth);
-                    if (frame is null) { End("desktop not interactive (locked / secure desktop)"); return; }
-                    byte[]? encoded;
-                    lock (_encoderLock)
-                    {
-                        if (_encoderDisposed || ct.IsCancellationRequested) return;
-                        if (_reconfigure)
-                        {
-                            _reconfigure = false;
-                            _currentFps = _pendingFps;
-                            _currentKbps = _pendingKbps;
-                            _encoder.Dispose();
-                            _encoder = new Vp8Encoder(_currentKbps, _currentFps);
-                            fps = _currentFps;
-                            interval = TimeSpan.FromMilliseconds(1000.0 / fps);
-                            rtpUnits = (uint)(90000 / fps);
-                            timer.Period = interval; // PeriodicTimer.Period is settable (.NET 8+)
-                            lastKey = DateTime.MinValue; // a fresh encoder starts with a keyframe
-                            _log($"live: now {fps} FPS, {_currentKbps} kbps");
-                        }
-                        var sinceKey = DateTime.UtcNow - lastKey;
-                        var requested = Volatile.Read(ref _keyframeRequested) == 1 && sinceKey >= MinKeyframeGap;
-                        if (requested || sinceKey >= KeyframeInterval)
-                        {
-                            if (requested) { Interlocked.Exchange(ref _keyframeRequested, 0); _requestedKeyframes++; }
-                            _encoder.ForceKeyFrame();
-                            lastKey = DateTime.UtcNow;
-                        }
-                        encoded = _encoder.Encode(frame.Width, frame.Height, frame.Pixels);
-                    }
-                    if (encoded is { Length: > 0 } && !ct.IsCancellationRequested) _pc.SendVideo(rtpUnits, encoded);
-                    if (++frames % 100 == 0) _log($"sent {frames} frames ({frame.Width}x{frame.Height}), keyframes on request: {_requestedKeyframes}");
-                }
-                while (await timer.WaitForNextTickAsync(ct));
-            }
-            catch (OperationCanceledException) { }
-            catch (Exception ex) { End($"capture failed: {ex.Message}"); }
+            if (_ended == 1) return;
+            try { _pc.SendVideo(rtpUnits, encoded); }
+            catch (Exception ex) { End($"send failed: {ex.Message}"); }
         }
 
         private void End(string why)
@@ -275,15 +365,9 @@ public sealed class LivePublisher(Action<string> log)
         public void Dispose()
         {
             _ended = 1;
+            Streaming = false;
             _cts.Cancel();
             try { _pc.close(); } catch { /* already closed */ }
-            lock (_encoderLock) // waits for an in-progress encode (~16 ms) to finish
-            {
-                if (_encoderDisposed) return;
-                _encoderDisposed = true;
-                _encoder.Dispose();
-            }
-            // _cts is not disposed: the frame loop may still be awaiting its token; it holds no timers.
         }
     }
 }

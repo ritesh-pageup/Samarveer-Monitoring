@@ -144,7 +144,7 @@ export function Donut({ parts, center, centerLabel, centerCls = 'fill-light-text
   const R = 62; const C = 2 * Math.PI * R;
   let offset = 0;
   return (
-    <svg viewBox="0 0 170 170" className="w-[170px] h-[170px] shrink-0 -rotate-90" role="img" aria-label={parts.map(([l, v]) => `${l} ${v}`).join(', ')}>
+    <svg viewBox="0 0 170 170" className="w-[170px] h-[170px] shrink-0 -rotate-90" role="img" aria-label={parts.map(([l, v]) => `${l} ${dur(v)}${total ? ` (${Math.round((v * 100) / total)}%)` : ''}`).join(', ')}>
       <circle cx="85" cy="85" r={R} fill="none" stroke="#EEF0F4" strokeWidth="22" />
       {total > 0 && parts.filter(([, v]) => v > 0).map(([l, v, c]) => {
         const len = (v / total) * C;

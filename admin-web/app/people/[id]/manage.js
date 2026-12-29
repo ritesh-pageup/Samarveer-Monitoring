@@ -233,7 +233,7 @@ export function PersonAudit({ rows, rangeLabel, subtitle = 'Every admin action o
         </table>
       </div>
       <div className="flex flex-wrap items-center justify-between gap-sm">
-        <span className="font-body text-body-sm text-light-text-muted">Showing {Math.min(shown, list.length)} of {list.length} in {rangeLabel}</span>
+        <span className="font-body text-body-sm text-light-text-muted">{`Showing ${Math.min(shown, list.length)} of ${list.length} in ${rangeLabel}`}</span>
         {shown < list.length && <button type="button" onClick={() => setShown((n) => n + 25)} className="font-label text-label-md text-light-primary hover:underline">Load more</button>}
       </div>
     </section>

@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { AlertTriangle, ChevronDown, ChevronRight, Monitor } from 'lucide-react';
-import { dashboardOverview, istDayBounds } from '@monitoring/core';
+import { dashboardOverview, istDayBounds, openAlertsCount } from '@monitoring/core';
 import { pool } from '@/lib/server';
 import { dashboardParams } from '@/lib/dashboardParams';
 import { dur, fmtTime, initials } from '@/lib/format';
@@ -38,17 +38,17 @@ const long = (sec) => (sec >= 86400 ? `${Math.floor(sec / 86400)}d ${Math.floor(
 const ago = (d, now) => long(Math.max(0, (now - new Date(d).getTime()) / 1000));
 
 const PERIOD_TEXT = {
-  today: { title: 'Today so far', atWork: 'At work today', notIn: 'not in today', team: 'At work' },
-  week: { title: 'This week so far', atWork: 'At work this week', notIn: 'not in this week', team: 'This week' },
-  month: { title: 'This month so far', atWork: 'At work this month', notIn: 'not in this month', team: 'This month' },
-  custom: { title: 'Selected period', atWork: 'At work', notIn: 'not in', team: 'At work' },
+  today: { title: 'Today so far', atWork: 'At work today', notIn: 'not in yet today', team: 'At work' },
+  week: { title: 'This week so far', atWork: 'At work this week', notIn: 'not seen this week', team: 'This week' },
+  month: { title: 'This month so far', atWork: 'At work this month', notIn: 'not seen this month', team: 'This month' },
+  custom: { title: 'Selected period', atWork: 'At work', notIn: 'not seen in this period', team: 'At work' },
 };
 
 export default async function DashboardPage({ searchParams }) {
   const sp = await searchParams;
   const one = (k) => (Array.isArray(sp[k]) ? sp[k][0] : sp[k]) || '';
   const { tab, period, dept, today } = dashboardParams(one);
-  const o = await dashboardOverview(pool, { period, dept });
+  const [o, openAlerts] = await Promise.all([dashboardOverview(pool, { period, dept }), openAlertsCount(pool).catch(() => null)]);
   const now = new Date(o.now).getTime();
   const text = PERIOD_TEXT[tab];
   const r = o.rightNow;
@@ -97,7 +97,7 @@ export default async function DashboardPage({ searchParams }) {
     return {
       id: p.id, deviceId: p.deviceId, name: p.name, initials: initials(p.name), department: p.department ?? 'No department',
       group: p.group, statusNote,
-      segments: bars.get(p.id).filter((s) => s.group !== 'offline').map((s) => ({
+      segments: bars.get(p.id).filter((s) => s.group !== 'offline' && s.end - s.start >= 60000).map((s) => ({
         group: s.group, left: toPct(s.start.getTime()), width: Math.max(0.4, toPct(s.end.getTime()) - toPct(s.start.getTime())),
         title: `${LABEL[s.group]} ${fmtTime(s.start)}–${fmtTime(s.end)}`,
       })),
@@ -124,7 +124,7 @@ export default async function DashboardPage({ searchParams }) {
       return { ...a, dot: 'idle', title: a.count === 1 ? `${a.name} below 50% productivity` : `${a.count} people below 50% productivity`, sub: 'Today so far',
         href: `/reports?${new URLSearchParams({ report: 'productivity', period: 'day', date: today })}`, action: 'View' };
     }
-    return { ...a, dot: 'muted', title: `${a.count} PC${a.count === 1 ? '' : 's'} need${a.count === 1 ? 's' : ''} an agent update`, sub: `Running v${a.version} · latest v${a.latest}`, href: '/devices', action: 'Fix' };
+    return { ...a, dot: 'muted', title: `${a.count} PC${a.count === 1 ? '' : 's'} need${a.count === 1 ? 's' : ''} an agent update`, sub: `Oldest on v${a.version} · newest is v${a.latest}`, href: '/devices', action: 'Fix' };
   });
 
   // ---- devices: five, problems first; the first one with a stored alert is open
@@ -152,10 +152,10 @@ export default async function DashboardPage({ searchParams }) {
           <h1 className="font-display text-[30px] leading-[38px] font-bold tracking-[-0.5px] text-light-text">Dashboard</h1>
           <div className="mt-xs flex flex-wrap items-center gap-md">
             <span className="font-body text-body-md text-light-text-muted">
-              {new Date(now).toLocaleDateString('en-GB', { timeZone: TZ, weekday: 'long' })}, {new Date(now).toLocaleDateString('en-GB', { timeZone: TZ, day: '2-digit', month: 'short', year: 'numeric' })}
+              {`${new Date(now).toLocaleDateString('en-GB', { timeZone: TZ, weekday: 'long' })}, ${new Date(now).toLocaleDateString('en-GB', { timeZone: TZ, day: '2-digit', month: 'short', year: 'numeric' })}`}
             </span>
             <span className="inline-flex items-center gap-xs px-sm py-[2px] rounded-full bg-status-working-bg text-status-working-text font-label text-label-sm">
-              <span className="w-[6px] h-[6px] rounded-full bg-fill-working animate-pulse" aria-hidden="true" />Live · updated {fmtTime(now)}
+              <span className="w-[6px] h-[6px] rounded-full bg-fill-working animate-pulse" aria-hidden="true" />{`Live · updated ${fmtTime(now)}`}
             </span>
             {tab !== 'today' && <span className="font-body text-body-sm text-light-text-muted">{period.label}</span>}
           </div>
@@ -173,7 +173,7 @@ export default async function DashboardPage({ searchParams }) {
           </div>
           <p className="flex items-baseline gap-sm">
             <span className="font-display text-[44px] leading-[48px] font-bold text-light-text tabular-nums">{r.online}</span>
-            <span className="font-body text-[15px] text-light-text-muted">of {r.total} employee{r.total === 1 ? '' : 's'} online{deptName ? ` · ${deptName}` : ''}</span>
+            <span className="font-body text-[15px] text-light-text-muted">{`of ${r.total} employee${r.total === 1 ? '' : 's'} with a monitored PC online${deptName ? ` · ${deptName}` : ''}`}</span>
           </p>
           <StackBar counts={r} />
           <dl className="grid grid-cols-4 gap-sm">
@@ -227,9 +227,11 @@ export default async function DashboardPage({ searchParams }) {
 
         <Card className="p-lg flex flex-col" aria-labelledby="alerts-h">
           <div className="flex items-center justify-between gap-sm pb-sm">
-            <h2 id="alerts-h" className="font-title text-[17px] font-semibold text-light-text">Alerts</h2>
-            {alertRows.length > 0 && <span className="px-sm py-[1px] rounded-full bg-status-offline-bg text-status-offline-text font-label text-label-sm tabular-nums">{alertRows.length}</span>}
+            <h2 id="alerts-h" className="font-title text-[17px] font-semibold text-light-text">Needs attention now</h2>
+            {alertRows.length > 0 && <span title={`${alertRows.length} need attention now`} className="px-sm py-[1px] rounded-full bg-status-offline-bg text-status-offline-text font-label text-label-sm tabular-nums">{alertRows.length}</span>}
           </div>
+          {/* This card: what needs attention right now. The Alerts page / sidebar badge: everything open in the last 7 days. */}
+          <p className="pb-sm font-body text-body-sm text-light-text-muted">PCs and people with a problem right now{openAlerts !== null ? ` · ${openAlerts} alert${openAlerts === 1 ? '' : 's'} open in the last 7 days` : ''}</p>
           {alertRows.length === 0 && <p className="py-lg font-body text-body-md text-light-text-muted">No alerts. Everything is reporting normally.</p>}
           <ul className="divide-y divide-light-border">
             {alertRows.slice(0, 5).map((a) => (
@@ -239,12 +241,16 @@ export default async function DashboardPage({ searchParams }) {
                   <p className="font-label text-label-lg text-light-text">{a.title}</p>
                   <p className="font-body text-body-sm text-light-text-muted">{a.sub}</p>
                 </div>
-                {a.action === 'ack' ? <AlertAckButton alertId={a.alertId} look="link" />
+                {a.action === 'ack' ? <AlertAckButton alertId={a.alertId} look="link" label={`${a.title} (${a.sub})`} />
                   : <Link href={a.href} className="font-label text-label-md text-light-primary hover:underline shrink-0">{a.action}</Link>}
               </li>
             ))}
           </ul>
-          {alertRows.length > 0 && <Link href="/alerts" className="mt-sm font-label text-label-md text-light-primary hover:underline">View all {alertRows.length} alert{alertRows.length === 1 ? '' : 's'} →</Link>}
+          {(alertRows.length > 5 || openAlerts) ? (
+            <Link href="/alerts" className="mt-sm font-label text-label-md text-light-primary hover:underline">
+              {alertRows.length > 5 ? `Show all ${alertRows.length} · ` : ''}Alerts page{openAlerts ? ` (${openAlerts} open in 7 days)` : ''} →
+            </Link>
+          ) : null}
         </Card>
       </div>
 
@@ -349,7 +355,7 @@ export default async function DashboardPage({ searchParams }) {
                     <p className="flex items-center gap-sm font-label text-label-lg text-status-offline-text"><AlertTriangle className="w-base h-base" aria-hidden="true" />{d.detail.title}</p>
                     <p className="font-body text-body-md text-light-text">{d.detail.body}</p>
                     <div className="mt-xs flex flex-wrap gap-sm">
-                      <AlertAckButton alertId={d.alertId} look="dark" />
+                      <AlertAckButton alertId={d.alertId} look="dark" label={`${d.detail.title} (${d.pcName})`} />
                       <Link href={`/devices/${d.id}`} className="px-md py-sm rounded-md bg-light-surface border border-light-border font-label text-label-md text-light-text hover:bg-light-surface-muted">Open device</Link>
                     </div>
                   </div>
@@ -358,7 +364,7 @@ export default async function DashboardPage({ searchParams }) {
             })}
           </div>
           <div className="mt-sm flex flex-wrap items-center justify-between gap-sm pt-sm">
-            <span className="font-body text-body-sm text-light-text-muted">Showing {pcs.length} of {o.devices.total} · problems first</span>
+            <span className="font-body text-body-sm text-light-text-muted">{`Showing ${pcs.length} of ${o.devices.total} · problems first`}</span>
             <Link href="/devices" className="font-label text-label-md text-light-primary hover:underline">View all devices →</Link>
           </div>
         </Card>

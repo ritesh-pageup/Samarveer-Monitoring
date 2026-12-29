@@ -97,15 +97,66 @@ test('start -> playing heartbeats -> stop; audited; minutes counted only while p
   assert.ok((await core.liveUsageToday(pool)) >= 119);
 });
 
-test('only one live session at a time, organisation-wide', async () => {
+test('several live views at once: different PCs by different admins; an old agent serves one viewer per PC', async () => {
   const r = await core.startLiveSession(pool, null, devA, alice, opts());
-  await assert.rejects(core.startLiveSession(pool, null, devB, bob, opts()), (e) => e.statusCode === 409 && /hrms_admin is viewing Asha Verma/.test(e.message));
+  const other = await core.startLiveSession(pool, null, devB, bob, opts());
+  assert.notEqual(other.session.id, r.session.id, 'another PC is not blocked');
+  // devA's agent is older than 0.5.6: it streams to one viewer, so a second viewer of the same PC is refused.
+  await assert.rejects(core.startLiveSession(pool, null, devA, bob, opts()),
+    (e) => e.statusCode === 409 && /hrms_admin is already watching this PC/.test(e.message) && /0\.5\.6/.test(e.message));
   await core.stopLiveSession(pool, r.session.id, alice);
-  const again = await core.startLiveSession(pool, null, devB, bob, opts());
-  await core.stopLiveSession(pool, again.session.id, bob);
+  await core.stopLiveSession(pool, other.session.id, bob);
   const hist = await core.listLiveSessions(pool);
   assert.equal(hist[0].status, 'failed', 'never played = failed');
   assert.equal(hist[0].admin_username, 'other_admin');
+});
+
+test('agent 0.5.6+: viewers of one PC share one stream (one encode), quality = highest asked, stream survives the first viewer leaving', async () => {
+  await pool.query(`UPDATE monitoring.devices SET agent_version = '0.5.6' WHERE id = $1`, [devA]);
+  const fakeMaster = async () => ({ signalingUrl: 'wss://example.invalid/m', iceServers: [] });
+  const cmd = (serving) => core.liveCommandForAgent(pool, null, devA, serving, { getMasterConfig: fakeMaster });
+  const a = await core.startLiveSession(pool, null, devA, alice, { ...opts(), screenId: 'alice-tab-1' });
+  const stream = a.session.id;
+  assert.equal((await cmd(null)).startLive.sessionId, stream, 'the agent serves the stream (= first viewer id)');
+  const b = await core.startLiveSession(pool, null, devA, bob, { ...opts(), quality: 'hq', screenId: 'bob-tab-1' });
+  assert.equal(a.viewer.clientId, a.session.id);
+  assert.equal(b.viewer.clientId, b.session.id, 'each viewer has its own signaling client id');
+  let c = await cmd(stream);
+  assert.equal(c.startLive, undefined, 'the second viewer joins the running stream: no restart');
+  assert.equal(c.liveReconfigure.quality, 'hq', 'one encode for all: the highest quality any viewer picked');
+  assert.equal(await core.markAgentReady(pool, devA, stream), true);
+  assert.equal((await core.liveHeartbeat(pool, b.session.id, bob, {}, settings())).agentReady, true, 'ready for every viewer of the stream');
+  const a2 = await core.startLiveSession(pool, null, devA, alice, { ...opts(), screenId: 'alice-tab-2' });
+  assert.equal((await core.liveHeartbeat(pool, a2.session.id, alice, {}, settings())).agentReady, true, 'joining a connected stream: ready at once');
+  await core.stopLiveSession(pool, a.session.id, alice);
+  c = await cmd(stream);
+  assert.equal(c.stopLive, undefined, 'others still watch: the stream goes on under the same id');
+  assert.equal(c.startLive, undefined);
+  await core.stopLiveSession(pool, b.session.id, bob);
+  assert.equal((await cmd(stream)).liveReconfigure.quality, 'standard', 'the hq viewer left');
+  // Viewers per PC are capped.
+  await assert.rejects(core.startLiveSession(pool, null, devA, bob, { ...opts({ maxViewersPerPc: 1 }), screenId: 'bob-tab-2' }),
+    (e) => e.statusCode === 409 && /already has 1 viewers/.test(e.message));
+  await core.stopLiveSession(pool, a2.session.id, alice);
+  assert.deepEqual(await cmd(stream), { stopLive: { sessionId: stream } }, 'last viewer gone: the agent stops');
+});
+
+test('screens: a new start on the same tab replaces it; a 5th screen ends the oldest (screen_limit)', async () => {
+  const s = (screenId) => core.startLiveSession(pool, null, devA, alice, { ...opts({ maxViewersPerPc: 10 }), screenId });
+  const first = await s('screen-one');
+  const again = await s('screen-one');
+  assert.equal((await core.liveHeartbeat(pool, first.session.id, alice, {}, settings())).reason, 'replaced');
+  const others = [await s('screen-two'), await s('screen-three'), await s('screen-four')];
+  for (const o of [again, ...others]) assert.equal((await core.liveHeartbeat(pool, o.session.id, alice, {}, settings())).stop, false, '4 screens are fine');
+  const fifth = await s('screen-five');
+  const hb = await core.liveHeartbeat(pool, again.session.id, alice, {}, settings());
+  assert.deepEqual([hb.stop, hb.reason], [true, 'screen_limit'], 'the oldest screen gives way');
+  for (const o of [...others, fifth]) assert.equal((await core.liveHeartbeat(pool, o.session.id, alice, {}, settings())).stop, false);
+  const bobs = await core.startLiveSession(pool, null, devA, bob, { ...opts({ maxViewersPerPc: 10 }), screenId: 'screen-one' });
+  assert.equal((await core.liveHeartbeat(pool, others[0].session.id, alice, {}, settings())).stop, false, "another admin's screens don't count");
+  for (const o of [...others, fifth]) await core.stopLiveSession(pool, o.session.id, alice);
+  await core.stopLiveSession(pool, bobs.session.id, bob);
+  await pool.query(`UPDATE monitoring.devices SET agent_version = NULL WHERE id = $1`, [devA]);
 });
 
 test('daily cap: refused when used up; a playing session is stopped when it runs out', async () => {

@@ -10,11 +10,12 @@ const LOOKS = {
   dark: 'px-md py-sm rounded-md bg-light-text text-light-surface font-label text-label-md hover:opacity-90',
 };
 
-export default function AlertAckButton({ alertId, className = '', look = 'button' }) {
+/** label: what is being acknowledged, for screen readers (several Acknowledge buttons on one page). */
+export default function AlertAckButton({ alertId, className = '', look = 'button', label }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   return (
-    <button type="button" disabled={pending}
+    <button type="button" disabled={pending} aria-label={label ? `Acknowledge: ${label}` : undefined}
       onClick={() => start(async () => { const r = await acknowledgeAlertAction(alertId); toast(r.message, r.ok ? 'info' : 'error'); router.refresh(); })}
       className={`${LOOKS[look] ?? LOOKS.button} transition-colors duration-150 disabled:opacity-50 shrink-0 ${className}`}>
       {pending ? 'Acknowledging…' : 'Acknowledge'}

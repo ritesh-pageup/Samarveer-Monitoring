@@ -17,6 +17,9 @@ COPY --from=deps /app ./
 COPY server-core/src ./server-core/src
 COPY admin-web ./admin-web
 ENV NEXT_TELEMETRY_DISABLED=1 NODE_ENV=production
+# Extra image origins for the security policy (dev stack: its MinIO); empty for production.
+ARG CSP_EXTRA_SOURCES=""
+ENV CSP_EXTRA_SOURCES=$CSP_EXTRA_SOURCES
 RUN cd admin-web && npm run build
 # Next bundles @monitoring/core (and pg) into the server, so the migration runner gets its own minimal copy:
 # server-core's db.js + migrate.js and the locked pg version, nothing else.

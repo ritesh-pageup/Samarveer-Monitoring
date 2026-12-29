@@ -4,9 +4,9 @@ import { HEARTBEAT_SECONDS, IDLE_ALERT_MINUTES, LOW_PRODUCTIVITY, OFFLINE_AFTER_
 import { Card } from '../_dashboard/ui';
 
 export const dynamic = 'force-dynamic';
-export const metadata = { title: 'Help center · Samarveer Monitoring' };
+export const metadata = { title: 'Help centre · Samarveer Monitoring' };
 
-// Help center: short guides for admins. Numbers come from the current settings, so the text stays true after a
+// Help centre: short guides for admins. Numbers come from the current settings, so the text stays true after a
 // change in Settings.
 
 const hm = (min) => `${String(Math.floor(min / 60)).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`;
@@ -46,7 +46,7 @@ export default function HelpPage() {
   return (
     <main className="flex-1 w-full max-w-[1200px] mx-auto px-base md:px-2xl py-xl flex flex-col gap-lg">
       <div>
-        <h1 className="font-display text-[30px] leading-[38px] font-bold tracking-[-0.5px] text-light-text">Help center</h1>
+        <h1 className="font-display text-[30px] leading-[38px] font-bold tracking-[-0.5px] text-light-text">Help centre</h1>
         <p className="font-body text-body-md text-light-text-muted">How Samarveer Monitoring works and how to use the panel</p>
       </div>
       <div className="grid grid-cols-1 lg:grid-cols-[220px_1fr] gap-lg items-start">
@@ -83,7 +83,7 @@ export default function HelpPage() {
           </Section>
           <Section id="alerts" icon={HelpCircle} title="Alerts">
             <ul className="flex flex-col gap-sm">
-              <li><b>Late start</b>: first activity after {late} on a work day (Monday–Saturday, not an HRMS holiday).</li>
+              <li><b>Late start</b>: {`first activity after ${late} on a work day`} (Monday–Saturday, not an HRMS holiday).</li>
               <li><b>Left early</b>: last activity before {end} on a finished work day.</li>
               <li><b>Absent</b>: no activity at all on a finished work day.</li>
               <li><b>Idle over the limit</b>: one idle stretch of {IDLE_ALERT_MINUTES} minutes or more.</li>

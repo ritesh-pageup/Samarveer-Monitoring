@@ -27,6 +27,7 @@ public sealed class MonitoringApiClient(HttpClient http)
         PooledConnectionLifetime = TimeSpan.FromMinutes(2),
         PooledConnectionIdleTimeout = TimeSpan.FromSeconds(30),
         ConnectTimeout = TimeSpan.FromSeconds(10),
+        ConnectCallback = FastConnect.ConnectAsync, // IPv6 / IPv4 race: a half-working IPv6 can't stall every connect
     })
     {
         BaseAddress = new Uri(serverUrl.TrimEnd('/') + "/"),

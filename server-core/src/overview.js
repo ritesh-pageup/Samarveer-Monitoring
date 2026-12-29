@@ -21,7 +21,8 @@ export function setRuleSettings({ productivityTarget, idleAlertMinutes, lowProdu
   if (Number.isFinite(idleAlertMinutes)) IDLE_ALERT_MINUTES = idleAlertMinutes;
   if (Number.isFinite(lowProductivity)) LOW_PRODUCTIVITY = lowProductivity;
 }
-export const LOW_PRODUCTIVITY_MIN_WORK = 30 * 60; // ... only counting people with at least 30 min at work
+export const LOW_PRODUCTIVITY_MIN_WORK = 30 * 60; // ... only counting people with at least 30 min at work (finished days)
+export const LOW_PRODUCTIVITY_TODAY_MIN_WORK = 2 * 3600; // ... and today at least 2 h so far (partial days raised false alarms)
 export const TIMELINE_HOURS = [8, 20];          // team timeline window, IST
 
 /** Live state -> the four dashboard groups. */
@@ -214,7 +215,7 @@ export async function dashboardOverview(pool, { period, dept = null } = {}) {
       [today, ids]).then((r) => r.rows) : [])).map((r) => [r.employee_id, r]));
     const low = people.filter((p) => {
       const t = todayTotals.get(p.id);
-      return t && t.working >= LOW_PRODUCTIVITY_MIN_WORK && pct(t.active, t.working) < LOW_PRODUCTIVITY;
+      return t && t.working >= LOW_PRODUCTIVITY_TODAY_MIN_WORK && pct(t.active, t.working) < LOW_PRODUCTIVITY;
     });
     if (low.length) alertList.push({ key: 'low-productivity', tone: 'warning', count: low.length, name: low.length === 1 ? low[0].name : null });
   }

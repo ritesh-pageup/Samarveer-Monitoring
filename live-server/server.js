@@ -13,7 +13,7 @@
 // signed with LIVE_SIGNALING_SECRET (shared by both). exp only limits when a connection may START (like a
 // presigned KVS URL); an open connection lasts until either side closes it. One channel per PC (its device id).
 //
-// Env: PORT (8080), LIVE_SIGNALING_SECRET (required, >= 32 chars), MAX_VIEWERS_PER_CHANNEL (3).
+// Env: PORT (8080), LIVE_SIGNALING_SECRET (required, >= 32 chars), MAX_VIEWERS_PER_CHANNEL (10).
 // Holds no data on disk and logs no message contents (SDP/ICE), only connects and disconnects.
 
 import crypto from 'node:crypto';
@@ -54,7 +54,7 @@ export function signToken({ channel, role, clientId = null, ttlSeconds = 300 }, 
   return `${body}.${crypto.createHmac('sha256', secret).update(body).digest('base64url')}`;
 }
 
-export function createSignalingServer({ secret, maxViewers = 3, log = console } = {}) {
+export function createSignalingServer({ secret, maxViewers = 10, log = console } = {}) {
   if (!secret || secret.length < 32) throw new Error('LIVE_SIGNALING_SECRET must be set (at least 32 characters)');
   /** channel -> { master: ws | null, viewers: Map<clientId, ws>, pending: [{ at, text }] } */
   const channels = new Map();
@@ -182,7 +182,7 @@ export function createSignalingServer({ secret, maxViewers = 3, log = console } 
 // Run as a program (not when imported by the tests).
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   const port = Number(process.env.PORT || 8080);
-  const s = createSignalingServer({ secret: process.env.LIVE_SIGNALING_SECRET, maxViewers: Number(process.env.MAX_VIEWERS_PER_CHANNEL || 3) });
+  const s = createSignalingServer({ secret: process.env.LIVE_SIGNALING_SECRET, maxViewers: Number(process.env.MAX_VIEWERS_PER_CHANNEL || 10) });
   s.server.listen(port, () => console.log(`[signal] listening on :${port}`));
   const stop = () => { s.close().then(() => process.exit(0)); };
   process.on('SIGTERM', stop);

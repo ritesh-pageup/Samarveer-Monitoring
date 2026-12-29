@@ -9,12 +9,13 @@ rem ============================================================================
 set "UPGRADECODE={6F2B9C3E-4D8A-4C61-9E5B-2A7D1C0F8B44}"
 set "LOG=%TEMP%\samarveer-uninstall.log"
 
+rem (No paths inside ( ) blocks in this file: a folder such as "Download (1)" would end the block early.)
 net session >nul 2>&1
-if errorlevel 1 (
-  echo Asking for administrator rights...
-  powershell -NoProfile -Command "Start-Process -FilePath '%~f0' -Verb RunAs"
-  exit /b
-)
+if not errorlevel 1 goto :admin
+echo Asking for administrator rights...
+powershell -NoProfile -Command "Start-Process -FilePath '%~f0' -Verb RunAs"
+exit /b
+:admin
 
 echo.
 echo  Samarveer Monitoring Agent - uninstall

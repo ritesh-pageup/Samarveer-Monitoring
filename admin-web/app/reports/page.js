@@ -109,7 +109,7 @@ export default async function ReportsPage({ searchParams }) {
         </div>
       </Card>
 
-      {error && <p role="alert" className="rounded-md bg-status-offline-bg px-base py-md font-body text-body-md text-status-offline-text">{error} · showing this week instead.</p>}
+      {error && <p role="alert" className="rounded-md bg-status-offline-bg px-base py-md font-body text-body-md text-status-offline-text">{error.charAt(0).toUpperCase() + error.slice(1)} · showing this week instead.</p>}
       {data.employees.length === 0 && (
         <Card className="p-3xl text-center font-body text-body-md text-light-text-muted">Nobody matches these filters in this period (only employees with a monitored PC are in reports).</Card>
       )}
@@ -163,9 +163,9 @@ export default async function ReportsPage({ searchParams }) {
               </ChartCard>
             </div>
             <div className="grid grid-cols-1 xl:grid-cols-2 gap-lg items-start">
-              <ChartCard title="By department" subtitle="Average per person, per day · best productivity first">
+              <ChartCard title="By department" subtitle="Average per person, per day · best productivity first, No department last">
                 <div className="grid grid-cols-[minmax(120px,1fr)_minmax(140px,1.6fr)_72px_72px] gap-md font-body text-body-sm text-light-text-muted">
-                  <span>Department</span><span className="flex justify-between"><span>0h</span><span>{Math.round(maxDept / 7200)}h</span><span>{Math.round(maxDept / 3600)}h</span></span><span className="text-right">Time / day</span><span className="text-right">Productivity</span>
+                  <span>Department</span><span className="flex justify-between" aria-hidden="true"><span>0h</span><span>{Math.round(maxDept / 7200)}h</span><span>{Math.round(maxDept / 3600)}h</span></span><span className="text-right">Time / day</span><span className="text-right">Productivity</span>
                 </div>
                 <ul className="flex flex-col gap-base">
                   {agg.departments.map((g) => (
@@ -305,7 +305,7 @@ export default async function ReportsPage({ searchParams }) {
                 const d = e.days[day]; const ss = byDay.get(day) ?? [];
                 return {
                   day, label: dayLong(day), pcs: [...new Set(ss.map((x) => x.pcName))], unexpected: ss.filter((x) => UNEXPECTED.has(x.endReason)).length,
-                  v: d ? { login: hm(d.firstMin), logout: hm(d.lastMin), active: d.active, idle: d.idle, break: d.break, locked: d.locked, sleep: d.sleep, working: d.working } : { login: null, logout: null },
+                  v: d ? { login: hm(d.firstMin), logout: day === today && ss.some((x) => x.running) ? 'still in' : hm(d.lastMin), active: d.active, idle: d.idle, break: d.break, locked: d.locked, sleep: d.sleep, working: d.working } : { login: null, logout: null },
                   sessions: ss.map((x, i) => ({
                     id: x.id, label: `Session #${i + 1}`, pc: x.pcName,
                     ended: x.running ? 'running' : x.endReason === 'service_stop' ? 'agent_stopped' : x.endReason === 'unclean' ? 'power_loss' : x.continues ? 'continues' : 'shutdown',
@@ -320,8 +320,8 @@ export default async function ReportsPage({ searchParams }) {
         return (
           <>
             <Glance items={[
-              { label: 'First login', value: hm(c.avgFirst), cls: c.avgFirst === null ? 'text-light-text-muted' : undefined, delta: shift(firstDiff), note: firstDiff !== null ? vs[mode] : 'average' },
-              { label: 'Last logout', value: hm(c.avgLast), cls: c.avgLast === null ? 'text-light-text-muted' : undefined, delta: lastDiff === null ? null : <span className="px-sm py-[1px] rounded bg-light-surface-muted text-light-text-muted font-label text-label-sm">{Math.round(Math.abs(lastDiff))}m {lastDiff < 0 ? 'earlier' : 'later'}</span>, note: lastDiff !== null ? vs[mode] : 'average' },
+              { label: 'Avg first login', value: hm(c.avgFirst), cls: c.avgFirst === null ? 'text-light-text-muted' : undefined, delta: shift(firstDiff), note: firstDiff !== null ? vs[mode] : 'average' },
+              { label: 'Avg last logout', value: hm(c.avgLast), cls: c.avgLast === null ? 'text-light-text-muted' : undefined, delta: lastDiff === null ? null : <span className="px-sm py-[1px] rounded bg-light-surface-muted text-light-text-muted font-label text-label-sm">{Math.round(Math.abs(lastDiff))}m {lastDiff < 0 ? 'earlier' : 'later'}</span>, note: lastDiff !== null ? vs[mode] : 'average' },
               { label: 'Sessions', value: String(agg.sessions.length), note: c.n ? `${(agg.sessions.length / c.n).toFixed(1)} per person, per day` : '' },
               { label: 'Breaks', value: c.n ? c.avgBreaks.toFixed(1) : '—', note: c.n ? `per person, per day · ${dur(c.avgBreak)} a day` : '' },
               { label: 'Ended unexpectedly', value: String(unexpected.length), cls: unexpected.length ? 'text-light-danger' : undefined, note: `Agent stopped ${agentStopped} · Power loss ${unexpected.length - agentStopped}` },
@@ -330,7 +330,7 @@ export default async function ReportsPage({ searchParams }) {
               <ChartCard title="Workday span" subtitle="Average first login to last logout, all employees" legend={[['This period', 'bg-[#1D4ED8]'], [vs[mode].replace('vs ', '').replace(/^./, (x) => x.toUpperCase()), 'bg-[#D0D5DD]']]}>
                 <SpanChart rows={agg.perDay.map((d) => ({ key: d.day, label: dayShort(d.day), bold: d.today, first: d.avgFirst, last: d.avgLast, ongoing: d.today, prevFirst: d.prev.avgFirst, prevLast: d.prev.avgLast, empty: d.future ? 'Not yet' : 'No work' }))} />
               </ChartCard>
-              <ChartCard title="How sessions ended" subtitle={`${agg.sessions.length} sessions in this period`}>
+              <ChartCard title="How sessions ended" subtitle={`${agg.sessions.length} session${agg.sessions.length === 1 ? '' : 's'} in this period`}>
                 <div className="flex justify-center"><Donut parts={endedParts} center={String(unexpected.length)} centerLabel="unexpected" centerCls={unexpected.length ? 'fill-light-danger' : 'fill-light-text'} /></div>
                 <dl className="flex flex-col gap-sm font-body text-body-md">
                   {endedParts.map(([l, n, col]) => (
@@ -348,7 +348,7 @@ export default async function ReportsPage({ searchParams }) {
                       const len = g.avgFirst !== null && g.avgLast !== null ? g.avgLast - g.avgFirst : null;
                       return (
                         <tr key={g.key}>
-                          <td className="py-sm"><span className={`block font-label text-label-lg ${g.key === 'none' ? 'text-status-idle-text' : 'text-light-text'}`}>{g.name}</span><span className="block font-body text-body-sm text-light-text-muted">{g.sessions} sessions</span></td>
+                          <td className="py-sm"><span className={`block font-label text-label-lg ${g.key === 'none' ? 'text-status-idle-text' : 'text-light-text'}`}>{g.name}</span><span className="block font-body text-body-sm text-light-text-muted">{g.sessions} session{g.sessions === 1 ? '' : 's'}</span></td>
                           <td className="px-sm py-sm text-right font-label text-label-md text-light-text tabular-nums">{hm(g.avgFirst)}</td>
                           <td className="px-sm py-sm text-right font-label text-label-md text-light-text tabular-nums">{hm(g.avgLast)}</td>
                           <td className="px-sm py-sm"><span className="flex items-center gap-sm"><span className="w-[80px] h-[8px] rounded-full bg-fill-track overflow-hidden"><span className="block h-full rounded-full bg-[#1D4ED8]" style={{ width: `${len ? (len * 100) / deptMax : 0}%` }} /></span><span className="font-label text-label-md text-light-text tabular-nums">{len !== null ? dur(len * 60) : '—'}</span></span></td>

@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { Monitor, PlaySquare, ShieldCheck } from 'lucide-react';
-import { activeLiveSession, devicesList, liveSettings, liveUsageToday } from '@monitoring/core';
+import { activeLiveSessions, devicesList, liveSettings, liveUsageToday } from '@monitoring/core';
 import { pool } from '@/lib/server';
 import { fmtTime, initials } from '@/lib/format';
 import AutoRefresh from '../auto-refresh';
@@ -9,12 +9,15 @@ import { Avatar, Card, StatusPill } from '../_dashboard/ui';
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Live view · Samarveer Monitoring' };
 
-// Live view: today's minutes against the daily limit, the live view running now and the PCs that can be watched.
+// Live view: today's minutes against the daily limit, the live views running now and the PCs that can be watched.
+// Several admins and screens may watch at once (each admin on up to 4 screens); viewers of one PC share its stream.
 // (Past live views are in the Audit log, not listed here.)
 
 export default async function LivePage() {
   const s = liveSettings();
-  const [usedSec, active, pcs] = await Promise.all([liveUsageToday(pool), activeLiveSession(pool), devicesList(pool)]);
+  const [usedSec, running, pcs] = await Promise.all([liveUsageToday(pool), activeLiveSessions(pool), devicesList(pool)]);
+  const viewersOf = new Map();
+  for (const r of running) viewersOf.set(r.device_id, (viewersOf.get(r.device_id) ?? 0) + 1);
   const capMin = Math.round(s.dailyCapSeconds / 60);
   const usedMin = Math.round(usedSec / 60);
   const leftMin = Math.max(0, capMin - usedMin);
@@ -50,16 +53,21 @@ export default async function LivePage() {
         </Card>
         <Card className="p-lg flex flex-col gap-base">
           <h2 className="font-title text-[17px] font-semibold text-light-text">Running now</h2>
-          {active ? (
-            <div className="rounded-md border border-[#FECACA] bg-[#FEF2F2] p-base flex flex-wrap items-center justify-between gap-md">
-              <span className="flex items-center gap-md">
-                <span className="inline-flex items-center gap-xs px-sm py-[2px] rounded-full bg-status-live-bg text-status-live-text font-label text-label-sm"><span className="w-[6px] h-[6px] rounded-full bg-white animate-pulse" aria-hidden="true" />LIVE</span>
-                <span><span className="block font-label text-label-lg text-light-text">{active.machine_name}{active.employee_name ? ` · ${active.employee_name}` : ''}</span>
-                  <span className="block font-body text-body-sm text-light-text-muted">by {active.admin_username} · since {fmtTime(active.media_started_at ?? active.requested_at)}</span></span>
-              </span>
-              <Link href={`/devices/${active.device_id}/live`} className="px-base py-sm rounded-md bg-light-text text-light-surface font-label text-label-md hover:opacity-90">Open</Link>
-            </div>
-          ) : <p className="font-body text-body-md text-light-text-muted">No live view is running. Only one can run at a time.</p>}
+          {running.length ? (
+            <ul className="flex flex-col gap-sm">
+              {running.map((r) => (
+                <li key={r.id} className="rounded-md border border-[#FECACA] bg-[#FEF2F2] p-base flex flex-wrap items-center justify-between gap-md">
+                  <span className="flex items-center gap-md min-w-0">
+                    <span className="inline-flex items-center gap-xs px-sm py-[2px] rounded-full bg-status-live-bg text-status-live-text font-label text-label-sm"><span className="w-[6px] h-[6px] rounded-full bg-white animate-pulse" aria-hidden="true" />LIVE</span>
+                    <span className="min-w-0"><span className="block font-label text-label-lg text-light-text truncate">{r.machine_name}{r.employee_name ? ` · ${r.employee_name}` : ''}</span>
+                      <span className="block font-body text-body-sm text-light-text-muted">by {r.admin_name || r.admin_username} · since {fmtTime(r.media_started_at ?? r.requested_at)}</span></span>
+                  </span>
+                  <Link href={`/devices/${r.device_id}/live`} aria-label={`Watch ${r.machine_name} too`} className="px-base py-sm rounded-md bg-light-text text-light-surface font-label text-label-md hover:opacity-90">Watch too</Link>
+                </li>
+              ))}
+            </ul>
+          ) : <p className="font-body text-body-md text-light-text-muted">No live view is running.</p>}
+          <p className="font-body text-body-sm text-light-text-muted">Several admins can watch at once, each on up to 4 screens. People watching the same PC share one stream from it.</p>
           <p className="flex items-start gap-sm font-body text-body-sm text-light-text-muted"><ShieldCheck className="w-base h-base shrink-0 text-status-working-text" aria-hidden="true" />
             Every live view is recorded in the audit log with who watched, which PC, and for how long.</p>
         </Card>
@@ -82,9 +90,10 @@ export default async function LivePage() {
                   <span className="flex items-center gap-xs font-body text-body-sm text-light-text-muted truncate"><Monitor className="w-[13px] h-[13px] shrink-0" aria-hidden="true" />{d.pcName}</span>
                   <span><StatusPill group={d.group} /></span>
                 </span>
-                {s.liveEnabled && !active && leftMin > 0
-                  ? <Link href={`/devices/${d.id}/live`} className="px-md py-xs rounded-md bg-light-primary text-light-on-primary font-label text-label-md hover:opacity-90">Watch</Link>
-                  : <span title={!s.liveEnabled ? 'Live view is off' : active ? 'Another live view is running' : 'Daily limit reached'} className="px-md py-xs rounded-md bg-light-primary/40 text-light-on-primary font-label text-label-md cursor-not-allowed">Watch</span>}
+                {viewersOf.get(d.id) ? <span className="font-label text-label-sm text-status-live-text whitespace-nowrap">{viewersOf.get(d.id)} watching</span> : null}
+                {s.liveEnabled && leftMin > 0
+                  ? <Link href={`/devices/${d.id}/live`} aria-label={`Watch ${d.employeeName} (${d.pcName})`} className="px-md py-xs rounded-md bg-light-primary text-light-on-primary font-label text-label-md hover:opacity-90">Watch</Link>
+                  : <span title={!s.liveEnabled ? 'Live view is off' : 'Daily limit reached'} aria-label={`Watch ${d.employeeName}: ${!s.liveEnabled ? 'live view is off' : 'daily limit reached'}`} className="px-md py-xs rounded-md bg-light-primary/40 text-light-on-primary font-label text-label-md cursor-not-allowed">Watch</span>}
               </li>
             ))}
           </ul>

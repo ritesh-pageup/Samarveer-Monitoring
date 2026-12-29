@@ -3,6 +3,9 @@ import { fileURLToPath } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const prod = process.env.NODE_ENV === 'production';
+// CSP_EXTRA_SOURCES (build time, space-separated): extra origins screenshots may load from, e.g. a self-hosted
+// S3-compatible store (MinIO) of the dev stack. Production on AWS S3 doesn't need it.
+const extra = (process.env.CSP_EXTRA_SOURCES || '').split(/\s+/).filter((s) => /^https:\/\/[^\s;'"]+$/.test(s)).join(' ');
 
 // Content Security Policy. Next.js's hydration scripts are inline, hence 'unsafe-inline' for scripts (no
 // nonces: pages are dynamic anyway). Screenshots load from presigned S3 URLs, live view signals over wss (KVS or self-hosted).
@@ -11,7 +14,7 @@ const csp = [
   "default-src 'self'",
   "script-src 'self' 'unsafe-inline'",
   "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: blob: https://*.amazonaws.com",
+  "img-src 'self' data: blob: https://*.amazonaws.com" + (extra ? ` ${extra}` : ''),
   // wss: any secure WebSocket: the live-view signaling server is either KVS or the self-hosted one
   // (LIVE_SIGNALING_URL, known only at run time, while these headers are fixed at build time).
   "connect-src 'self' https://*.amazonaws.com wss:",

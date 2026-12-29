@@ -37,9 +37,9 @@ export function resolvePerfPeriod({ mode = 'day', day, from, to } = {}, today = 
     const [y, m] = anchor.split('-').map(Number);
     t = new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
   } else if (mode === 'custom') {
-    if (!DAY_RE.test(from || '') || !DAY_RE.test(to || '')) throw badRequest('from and to must be dates (YYYY-MM-DD)');
-    f = from; t = to;
-    if (f > t) throw badRequest('from must be on or before to');
+    if (!DAY_RE.test(from || '') || !DAY_RE.test(to || '')) throw badRequest('Choose both a From and a To date');
+    // A reversed range is read the right way round, never replaced by another period.
+    [f, t] = from <= to ? [from, to] : [to, from];
   } else throw badRequest('mode must be day, week, month or custom');
   const days = Math.round((Date.parse(t) - Date.parse(f)) / 86400000) + 1;
   if (days > MAX_PERF_DAYS) throw badRequest(`At most ${MAX_PERF_DAYS} days`);
@@ -60,10 +60,14 @@ const minuteOfDay = (ms) => Math.floor(((ms + IST_OFFSET_MS) % 86400000) / 60000
  * Per IST day: active / idle seconds, first and last moment at work, breaks (locked / logged out between them),
  * the longest idle stretch, idle stretches over the limit, and active / idle seconds per hour.
  */
-export function dayStats(intervals, limitSec) {
+export function dayStats(intervals, limitSec, now = Date.now()) {
   // merge touching pieces of the same state, so a stretch split at a day / re-mapping boundary counts once
   const merged = [];
-  for (const i of intervals) {
+  for (const raw of intervals) {
+    // Nothing after "now": a PC whose clock runs fast stamps its activity ahead of the server, and a still-running
+    // stretch must not turn into a "last logout" in the future (QA, Dec 29).
+    if (raw.start >= now) continue;
+    const i = raw.end > now ? { ...raw, end: now } : raw;
     const last = merged.at(-1);
     if (last && last.state === i.state && last.deviceId === i.deviceId && Math.abs(last.end - i.start) < 1000) last.end = i.end;
     else merged.push({ ...i });
@@ -141,7 +145,7 @@ async function loadDays(pool, { employeeId = null, deviceId = null }, fromDay, t
   const [, qTo] = istDayBounds(toDay);
   const limitSec = IDLE_ALERT_MINUTES * 60;
   const lateMin = lateAfterMinutes(env);
-  const [intervals, holidays, nowRow, since] = await Promise.all([
+  const [intervals, holidays, nowRow, sinceAt] = await Promise.all([
     pool.query(
       `SELECT state, device_id, started_at, ended_at FROM monitoring.status_intervals
         WHERE ${deviceId ? 'device_id' : 'employee_id'} = $1 AND started_at < $3 AND ended_at > $2 ORDER BY started_at`,
@@ -157,8 +161,13 @@ async function loadDays(pool, { employeeId = null, deviceId = null }, fromDay, t
     (deviceId
       ? pool.query(`SELECT registered_at AS since FROM monitoring.devices WHERE id = $1`, [deviceId])
       : pool.query(`SELECT MIN(valid_from) AS since FROM monitoring.device_assignments WHERE employee_id = $1`, [employeeId]))
-      .then((r) => (r.rows[0]?.since ? istDay(new Date(r.rows[0].since).getTime()) : null)),
+      .then((r) => (r.rows[0]?.since ? new Date(r.rows[0].since).getTime() : null)),
   ]);
+  const since = sinceAt === null ? null : istDay(sinceAt);
+  // On the first monitored day monitoring only began when the PC was registered / assigned: if that was after
+  // LATE_AFTER, the first activity that day says nothing about when the person started work (QA, Dec 29: everyone
+  // "late" at 12:38 on the day the PCs were moved to a new server).
+  const sinceLate = sinceAt !== null && minuteOfDay(sinceAt) >= lateMin;
   if (!since) throw new HttpError(404, deviceId ? 'Device not found' : 'This employee has never had a monitored PC');
   const stats = dayStats(intervals, limitSec);
   const empty = (day) => ({ day, active: 0, idle: 0, working: 0, productivity: null, first: null, last: null, firstMin: null, lastMin: null, break: 0, breakCount: 0, longestIdle: null, idleAlerts: [], idleStretches: [], hours: Array.from({ length: 24 }, () => ({ active: 0, idle: 0 })) });
@@ -167,7 +176,7 @@ async function loadDays(pool, { employeeId = null, deviceId = null }, fromDay, t
     dayOf: (day) => stats.get(day) ?? empty(day),
     isWorkDay: (day) => weekday(day) !== 6 && !holidays.has(day) && day >= since,
     daysIn: (f, t) => { const out = []; for (let d = f; d <= t; d = addDays(d, 1)) out.push(d); return out; },
-    late: (d) => d.firstMin !== null && d.firstMin > lateMin,
+    late: (d) => d.firstMin !== null && d.firstMin > lateMin && !(sinceLate && d.day === since),
   };
 }
 

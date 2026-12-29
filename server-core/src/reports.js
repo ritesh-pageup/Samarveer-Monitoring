@@ -41,9 +41,9 @@ export function resolvePeriod({ period = 'day', date, from, to } = {}, today = i
       break;
     }
     case 'range':
-      if (!DAY_RE.test(from || '') || !DAY_RE.test(to || '')) throw badRequest('from and to must be dates (YYYY-MM-DD)');
-      f = from; t = to;
-      if (f > t) throw badRequest('from must be on or before to');
+      if (!DAY_RE.test(from || '') || !DAY_RE.test(to || '')) throw badRequest('Choose both a From and a To date');
+      // A reversed range (29 Dec -> 28 Dec) is read the right way round, never replaced by another period.
+      [f, t] = from <= to ? [from, to] : [to, from];
       break;
     default:
       throw badRequest('period must be day, week, month or range');

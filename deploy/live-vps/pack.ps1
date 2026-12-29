@@ -12,12 +12,13 @@ param([string]$Out)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)   # the Monitoring folder
 if (-not $Out) { $Out = Join-Path $root 'dist\samarveer-vps.tar.gz' }
-$stage = Join-Path $env:TEMP 'samarveer-vps-bundle'
+# Stage next to the output (not %TEMP%: the C: drive may be full).
+$stage = Join-Path (Split-Path -Parent $Out) '.stage-samarveer-vps'
 if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }
 New-Item -ItemType Directory -Force -Path $stage, (Split-Path -Parent $Out) | Out-Null
 
 function Copy-Tree([string]$From, [string]$To, [string[]]$ExcludeDirs, [string[]]$ExcludeFiles) {
-  $args = @((Join-Path $root $From), (Join-Path $stage $To), '/E', '/NFL', '/NDL', '/NJH', '/NJS', '/NP')
+  $args = @((Join-Path $root $From), (Join-Path $stage $To), '/E', '/R:1', '/W:1', '/NFL', '/NDL', '/NJH', '/NJS', '/NP')
   if ($ExcludeDirs) { $args += '/XD'; $args += $ExcludeDirs }
   if ($ExcludeFiles) { $args += '/XF'; $args += $ExcludeFiles }
   & robocopy.exe @args | Out-Null
@@ -28,6 +29,7 @@ function Copy-Tree([string]$From, [string]$To, [string[]]$ExcludeDirs, [string[]
 $noEnv = @('.env', '.env.local', '.env.*.local', '.env.development', '.env.production', '*.log')
 Copy-Tree 'live-server' 'live-server' @('node_modules', 'test') $noEnv
 Copy-Tree 'deploy\live-vps' 'live-vps' @('local-test') (@('panel.env', 'turnserver.conf') + $noEnv)
+Copy-Tree 'deploy\dev-live-vps' 'dev-live-vps' @() (@('panel.env', 'turnserver.conf', 's3.json') + $noEnv)
 Copy-Tree 'admin-web' 'admin-web' @('node_modules', '.next', '.next-check', '.next-e2e') $noEnv
 Copy-Tree 'server-core' 'server-core' @('node_modules', 'test') $noEnv
 Copy-Item (Join-Path $root '.dockerignore') $stage

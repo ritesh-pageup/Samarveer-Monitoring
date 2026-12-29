@@ -2,6 +2,7 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowLeft, Loader2, Maximize2, MonitorOff, Square } from 'lucide-react';
+import { liveEndMessage, screenId } from '@/lib/screenId';
 
 // Live view (design: UI-example LiveView.tsx) on the WebRTC viewer (self-hosted signaling + TURN, or Amazon KVS) (moved from app/live/[deviceId]/viewer.js).
 // Signaling: JSON over the presigned WSS URL, payloads base64(JSON). As VIEWER we send SDP_OFFER / ICE_CANDIDATE.
@@ -57,7 +58,7 @@ export default function LiveView({ device, qualities, initialQuality, relayOnly,
     setState('connecting'); setMessage('Requesting live view…'); setElapsed(0); setRoute('');
     let data;
     try {
-      const res = await fetch('/api/live/start', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ deviceId: device.id, quality }) });
+      const res = await fetch('/api/live/start', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ deviceId: device.id, quality, screenId: screenId() }) });
       const body = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(body.message || `Could not start (${res.status})`);
       data = body.data;
@@ -77,7 +78,7 @@ export default function LiveView({ device, qualities, initialQuality, relayOnly,
       try {
         const res = await fetch(`/api/live/${sessionId}/heartbeat`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ playing: false }) });
         const body = await res.json();
-        if (body?.data?.stop) { teardown('ended', 'the session was ended'); return; }
+        if (body?.data?.stop) { teardown('ended', liveEndMessage(body.data.reason) || 'the session was ended'); return; }
         if (body?.data?.agentReady) break;
       } catch { /* retry */ }
       if (Date.now() - waitStart > 45000) {
@@ -141,7 +142,7 @@ export default function LiveView({ device, qualities, initialQuality, relayOnly,
         const res = await fetch(`/api/live/${sessionId}/heartbeat`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ playing }) });
         const body = await res.json();
         if (body?.data?.remainingSeconds !== null && body?.data?.remainingSeconds !== undefined) setRemaining(body.data.remainingSeconds);
-        if (body?.data?.stop) teardown('ended', body.data.reason === 'daily_cap' ? "today's live-view limit is used up" : 'the session was ended');
+        if (body?.data?.stop) teardown('ended', liveEndMessage(body.data.reason) || 'the session was ended');
       } catch { /* next beat */ }
     };
     c.timer = setInterval(beat, 10000);
@@ -156,7 +157,7 @@ export default function LiveView({ device, qualities, initialQuality, relayOnly,
     return () => clearInterval(t);
   }, [state]);
 
-  // Closing the tab ends the session (frees the one-at-a-time slot) at once.
+  // Closing the tab ends the session at once (frees this screen's slot and the PC's viewer slot).
   useEffect(() => {
     const bye = () => { const c = conn.current; if (c?.sessionId) navigator.sendBeacon(`/api/live/${c.sessionId}/stop?reason=tab_closed`); };
     window.addEventListener('pagehide', bye);

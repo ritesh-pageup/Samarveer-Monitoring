@@ -18,16 +18,28 @@ export async function verifySamarveerLogin(username, password) {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ username, password, portal, device: 'Web' }),
-      // 30 s: the Samarveer container can take ~20 s to wake from scale-to-zero (measured Dec 5).
-      signal: AbortSignal.timeout(30000),
+      // 20 s: an Azure container can take ~20 s to wake from scale-to-zero (measured Dec 5); the VPS backend answers in < 1 s.
+      signal: AbortSignal.timeout(20000),
       cache: 'no-store',
     });
-  } catch {
-    return { ok: false, message: 'Samarveer login service is not reachable. Try again shortly.' };
+  } catch (err) {
+    console.warn(`[login] Samarveer login service failed: ${err?.name || ''} ${err?.message || err}`);
+    return err?.name === 'TimeoutError'
+      ? { ok: false, message: 'The Samarveer login service took too long to answer. Try again in a minute.' }
+      : { ok: false, message: 'The Samarveer login service is not reachable. Try again in a minute.' };
   }
   const body = await res.json().catch(() => ({}));
-  if (res.status === 401 || res.status === 400) return { ok: false, message: 'Invalid username or password' };
-  if (res.status === 403) return { ok: false, message: `This login has no ${portal} access` };
+  if (!res.ok) {
+    // Say why, in Samarveer's own words where they are safe to show (never the password; usernames are case-sensitive).
+    const reason = String(body?.error?.message || body?.message || '').slice(0, 200); // Samarveer: { error: { message } }
+    console.warn(`[login] Samarveer refused "${String(username).slice(0, 80)}": HTTP ${res.status} ${reason}`);
+    if (res.status === 401 && /inactive/i.test(reason)) {
+      return { ok: false, message: 'This Samarveer login is inactive (the login or its employee is switched off in Samarveer)' };
+    }
+    if (res.status === 401) return { ok: false, message: 'Invalid username or password (the username is case-sensitive)' };
+    if (res.status === 400) return { ok: false, message: reason ? `Login refused: ${reason}` : 'Invalid username or password' };
+    if (res.status === 403) return { ok: false, message: `This login has no ${portal} access${reason ? ` (${reason})` : ''}` };
+  }
   if (!res.ok || !body?.data?.user) return { ok: false, message: 'Login failed. Try again shortly.' };
 
   const u = body.data.user;

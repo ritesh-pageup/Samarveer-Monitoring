@@ -37,8 +37,10 @@ export function createPool(env = process.env) {
     ssl,
     max: Number(env.PG_POOL_MAX || 4),
     keepAlive: true,
-    idleTimeoutMillis: 10000,
-    connectionTimeoutMillis: 10000,
+    // A panel far from the database (e.g. a VPS in Europe, the DB in Mumbai) pays ~1 s of TLS + login per new
+    // connection: keep idle ones for 5 min instead of reopening them, and give a slow connect 30 s.
+    idleTimeoutMillis: Number(env.PG_IDLE_TIMEOUT_MS || 300000),
+    connectionTimeoutMillis: Number(env.PG_CONNECT_TIMEOUT_MS || 30000),
   });
   pool.on('error', (err) => console.error('[monitoring] idle pg client error', err.message));
   return pool;

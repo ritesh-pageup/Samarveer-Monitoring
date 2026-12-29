@@ -1,7 +1,7 @@
 import { withTransaction } from './db.js';
 import { audit } from './admin.js';
 import { loadEmployeeDays } from './performance.js';
-import { LOW_PRODUCTIVITY } from './overview.js';
+import { LOW_PRODUCTIVITY, LOW_PRODUCTIVITY_MIN_WORK, LOW_PRODUCTIVITY_TODAY_MIN_WORK } from './overview.js';
 import { istDay, istDayBounds } from './timeline.js';
 import { HttpError, badRequest, notFound } from './errors.js';
 import { UUID_RE } from './validate.js';
@@ -16,7 +16,8 @@ import { UUID_RE } from './validate.js';
  *   left_early  last activity before DAY_END (18:00), finished days only
  *   absent      no activity at all, finished days only
  *   idle        an idle stretch of IDLE_ALERT_MINUTES (30) or more, any day
- *   low_prod    productivity below 50% with at least 30 min at work
+ *   low_prod    productivity below 50% with at least 30 min at work (today: at least 2 h so far)
+ *   (late_start is skipped on the first monitored day when monitoring began after LATE_AFTER)
  */
 
 export function dayEndMinutes(env = process.env) {
@@ -85,7 +86,8 @@ export async function personAlerts(pool, employeeId, { from, to }, { env = proce
         ongoing, limitMin: days.limitSec / 60, pcName: pcName.get(x.deviceId) ?? null, tone: 'warning' });
     }
     const p = pct(d.active, d.working);
-    if (d.working >= 30 * 60 && p !== null && p < LOW_PRODUCTIVITY) {
+    // Today: only after 2 h at work (an hour of partial data said little and raised alerts all morning). Finished days: 30 min.
+    if (d.working >= (day === days.today ? LOW_PRODUCTIVITY_TODAY_MIN_WORK : LOW_PRODUCTIVITY_MIN_WORK) && p !== null && p < LOW_PRODUCTIVITY) {
       add({ key: `lowprod:${day}`, kind: 'low_productivity', day, at: day === days.today ? new Date(days.now) : new Date(d.last),
         productivity: p, working: d.working, limit: LOW_PRODUCTIVITY, today: day === days.today, tone: 'danger' });
     }

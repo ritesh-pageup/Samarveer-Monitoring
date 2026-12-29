@@ -1,7 +1,9 @@
+using System.Net.Http;
 using System.Net.WebSockets;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Samarveer.Monitoring.Shared;
 
 namespace Samarveer.Monitoring.Helper;
 
@@ -14,6 +16,8 @@ namespace Samarveer.Monitoring.Helper;
 public sealed class KvsSignaling(Action<string> log) : IAsyncDisposable
 {
     private readonly ClientWebSocket _ws = new();
+    // Own connection handler: IPv6 / IPv4 race (FastConnect), like the agent's HTTP calls. Lives as long as the socket.
+    private readonly HttpMessageInvoker _invoker = new(FastConnect.Handler(TimeSpan.FromSeconds(15)));
     private readonly SemaphoreSlim _sendGate = new(1, 1);
     private long _seq;
 
@@ -22,7 +26,7 @@ public sealed class KvsSignaling(Action<string> log) : IAsyncDisposable
     public async Task ConnectAsync(string presignedUrl, CancellationToken ct)
     {
         _ws.Options.KeepAliveInterval = TimeSpan.FromSeconds(30);
-        await _ws.ConnectAsync(new Uri(presignedUrl), ct);
+        await _ws.ConnectAsync(new Uri(presignedUrl), _invoker, ct);
         log("signaling connected");
     }
 
@@ -85,5 +89,6 @@ public sealed class KvsSignaling(Action<string> log) : IAsyncDisposable
         }
         catch { /* closing anyway */ }
         _ws.Dispose();
+        _invoker.Dispose();
     }
 }

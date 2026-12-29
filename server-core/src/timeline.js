@@ -24,8 +24,10 @@ function transition(state, e, ctx) {
     case 'logoff':
       return 'logged_out';
     case 'idle':
+      if (missedReturn(state, ctx)) return 'idle';
       return state === 'active' ? 'idle' : state;     // idle only means something while unlocked
     case 'active':
+      if (missedReturn(state, ctx)) return 'active';
       return state === 'idle' ? 'active' : state;
     case 'sleep':
       if (state !== 'sleep') ctx.beforeSleep = state;
@@ -38,6 +40,17 @@ function transition(state, e, ctx) {
     default:
       return state; // session_end, agent_start, screenshot, unknown: no state change
   }
+}
+
+/**
+ * The agent sends idle/active only from a signed-in, unlocked desktop. One arriving while we still have the PC as
+ * locked / signed out means its unlock / sign-in notification never came (seen: a sign-out, Fast Startup "shut down",
+ * then a sign-in Windows didn't report): the person is back. Within RETURN_GRACE_MS of the lock it is ignored instead:
+ * Win+L is itself a key press, so an "active" can land on the lock's own timestamp.
+ */
+const RETURN_GRACE_MS = 60000;
+function missedReturn(state, ctx) {
+  return (state === 'locked' || state === 'logged_out') && ctx.t - ctx.since >= RETURN_GRACE_MS;
 }
 
 /**
@@ -68,6 +81,8 @@ export function deriveIntervals(session, events) {
   };
   for (const e of sorted) {
     const t = Math.min(Math.max(e.t, start), end); // clamp events outside the session window
+    ctx.t = t;
+    ctx.since = since;
     const next = transition(state, e, ctx);
     if (e.type !== 'session_start' && next !== state) ctx.changed = true;
     if (next !== state) {

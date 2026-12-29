@@ -53,6 +53,10 @@ test('TURN credentials: coturn REST format, UDP / TCP / TLS servers on the signa
   // What coturn computes for use-auth-secret: base64(HMAC-SHA1(static-auth-secret, username)).
   assert.equal(ice[1].credential, crypto.createHmac('sha1', ENV.LIVE_TURN_SECRET).update(`${exp}:session-123`).digest('base64'));
   assert.equal(core.selfIceServers({ ...ENV, LIVE_TURN_HOST: 'turn.example.com' }, 'x', now)[1].urls[0], 'turn:turn.example.com:3478?transport=udp');
+  // A second (dev) coturn on the same VPS: other ports.
+  const dev = core.selfIceServers({ ...ENV, LIVE_TURN_PORT: '3480', LIVE_TURNS_PORT: '5352' }, 'x', now);
+  assert.deepEqual(dev[0].urls, ['stun:live.example.com:3480']);
+  assert.deepEqual(dev[1].urls, ['turn:live.example.com:3480?transport=udp', 'turn:live.example.com:3480?transport=tcp', 'turns:live.example.com:5352?transport=tcp']);
 });
 
 test('start a live session and the agent command use the self-hosted server', async () => {

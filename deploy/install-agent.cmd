@@ -15,20 +15,21 @@ for %%F in ("%~dp0SamarveerMonitoringAgent-*.msi") do set "MSI=%%~fF"
 set "LOG=%TEMP%\samarveer-install.log"
 
 rem --- administrator rights (UAC prompt) ---------------------------------------------------
+rem (No paths inside ( ) blocks in this file: a folder such as "Download (1)" would end the block early.)
 net session >nul 2>&1
-if errorlevel 1 (
-  echo Asking for administrator rights...
-  powershell -NoProfile -Command "Start-Process -FilePath '%~f0' -Verb RunAs"
-  exit /b
-)
+if not errorlevel 1 goto :admin
+echo Asking for administrator rights...
+powershell -NoProfile -Command "Start-Process -FilePath '%~f0' -Verb RunAs"
+exit /b
+:admin
 
 echo.
 echo  Samarveer Monitoring Agent - install
 echo  ------------------------------------
-if not defined MSI (
-  echo  No SamarveerMonitoringAgent-*.msi found next to this file ^(%~dp0^).
-  goto :end
-)
+if defined MSI goto :havemsi
+echo  No SamarveerMonitoringAgent-*.msi found next to this file: %~dp0
+goto :end
+:havemsi
 echo  Installer: %MSI%
 
 rem An upgrade passes only SERVER: the saved enrollment key is reused. A PC registered with another server address

@@ -104,7 +104,7 @@ export default async function PeoplePage({ searchParams }) {
           <h1 className="font-display text-[30px] leading-[38px] font-bold tracking-[-0.5px] text-light-text">People</h1>
           <div className="mt-xs flex flex-wrap items-center gap-md">
             <span className="font-body text-body-md text-light-text-muted">
-              {new Date(now).toLocaleDateString('en-GB', { timeZone: TZ, weekday: 'long' })}, {new Date(now).toLocaleDateString('en-GB', { timeZone: TZ, day: '2-digit', month: 'short', year: 'numeric' })}
+              {`${new Date(now).toLocaleDateString('en-GB', { timeZone: TZ, weekday: 'long' })}, ${new Date(now).toLocaleDateString('en-GB', { timeZone: TZ, day: '2-digit', month: 'short', year: 'numeric' })}`}
             </span>
             <span className="inline-flex items-center gap-xs px-sm py-[2px] rounded-full bg-status-working-bg text-status-working-text font-label text-label-sm">
               <span className="w-[6px] h-[6px] rounded-full bg-fill-working animate-pulse" aria-hidden="true" />Live · updated {fmtTime(now)}
@@ -129,7 +129,7 @@ export default async function PeoplePage({ searchParams }) {
               ))}
             </nav>
             <div className="flex items-center gap-md">
-              <span className="font-body text-body-md text-light-text-muted tabular-nums">{list.length} {list.length === 1 ? 'person' : 'people'}</span>
+              <span className="font-body text-body-md text-light-text-muted tabular-nums" title="Everyone who has had a monitored PC, including people whose PC was moved to someone else">{`${list.length} ${list.length === 1 ? 'person' : 'people'} · ever monitored`}</span>
               <SortSelect params={params} />
             </div>
           </div>

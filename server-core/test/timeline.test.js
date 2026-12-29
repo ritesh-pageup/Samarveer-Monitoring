@@ -33,12 +33,28 @@ test('boot to the logon screen counts as logged out until logon', () => {
   assert.deepEqual(iv.map((i) => [i.state, mins((i.end - i.start) / 1000)]), [['logged_out', 10], ['active', 30]]);
 });
 
-test('idle/active while locked are ignored; resume restores locked', () => {
+test('idle/active right at a lock are ignored (Win+L is a key press); resume restores locked', () => {
+  const at = (hhmmss) => new Date(`2026-12-07T${hhmmss}+05:30`);
   const iv = deriveIntervals({ startedAt: ist('09:00'), endAt: ist('12:00') }, [
-    ev('lock', '10:00'), ev('idle', '10:05'), ev('active', '10:10'),
+    { type: 'lock', at: at('10:00:00') }, { type: 'active', at: at('10:00:01') }, { type: 'idle', at: at('10:00:40') },
     ev('sleep', '10:30'), ev('resume', '11:00'), ev('unlock', '11:10'),
   ]);
   assert.deepEqual(iv.map((i) => i.state), ['active', 'locked', 'sleep', 'locked', 'active']);
+});
+
+test('idle/active long after a lock or sign-out = the unlock / sign-in was missed: the person is back', () => {
+  // Seen in production: sign-out at 19:59, Fast Startup "shut down", resume next morning, sign-in never reported,
+  // then idle/active all morning (which the agent only sends from a signed-in, unlocked desktop).
+  const iv = deriveIntervals({ startedAt: ist('19:00', '2026-12-26'), endAt: ist('11:40', '2026-12-28') }, [
+    ev('logoff', '19:59', null, '2026-12-26'),
+    ev('resume', '10:08', null, '2026-12-28'),
+    ev('idle', '10:24', null, '2026-12-28'), ev('active', '11:00', null, '2026-12-28'), ev('idle', '11:12', null, '2026-12-28'),
+  ]);
+  assert.deepEqual(iv.map((i) => i.state), ['active', 'logged_out', 'idle', 'active', 'idle']);
+  assert.equal(iv[2].start.getTime(), ist('10:24', '2026-12-28').getTime(), 'back from the first idle/active event');
+  // A missed unlock: locked at 13:00, active again at 13:45 without an unlock.
+  const lk = deriveIntervals({ startedAt: ist('09:00'), endAt: ist('14:00') }, [ev('lock', '13:00'), ev('active', '13:45')]);
+  assert.deepEqual(lk.map((i) => [i.state, mins((i.end - i.start) / 1000)]), [['active', 240], ['locked', 45], ['active', 15]]);
 });
 
 test('resume after sleeping while idle comes back active (agent restarts idle detection)', () => {
@@ -52,8 +68,9 @@ test('events are sorted and clamped to the session window; repeats merge', () =>
   const iv = deriveIntervals({ startedAt: ist('09:00'), endAt: ist('10:00') }, [
     ev('active', '09:40'), ev('idle', '09:20'), ev('idle', '09:25'), ev('lock', '08:00'),
   ]);
-  // lock before start is clamped to 09:00, so the session starts locked; idle while locked is ignored
-  assert.deepEqual(iv.map((i) => i.state), ['locked']);
+  // lock before start is clamped to 09:00, so the session starts locked; the idle 20 min later means the unlock was
+  // missed (idle/active only come from an unlocked desktop), the repeated idle merges, then active.
+  assert.deepEqual(iv.map((i) => i.state), ['locked', 'idle', 'active']);
   assert.equal(deriveIntervals({ startedAt: ist('10:00'), endAt: ist('09:00') }, []).length, 0);
 });
 

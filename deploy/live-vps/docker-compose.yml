@@ -69,7 +69,7 @@ services:
     restart: unless-stopped
     environment:
       LIVE_SIGNALING_SECRET: ${LIVE_SIGNALING_SECRET}
-      MAX_VIEWERS_PER_CHANNEL: "3"
+      MAX_VIEWERS_PER_CHANNEL: "10"
     expose: ["8080"]
     labels:
       traefik.enable: "${TRAEFIK_ENABLE:-false}"

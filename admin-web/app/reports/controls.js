@@ -135,8 +135,9 @@ export function ColumnsButton({ report, defs }) {
   return (
     <div ref={ref} className="relative no-print">
       <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} aria-haspopup="menu"
+        title={`${cols.length} of ${defs.length} optional columns shown; the Employee column is always shown`}
         className="inline-flex items-center gap-sm px-md py-sm rounded-md border border-light-border bg-light-surface font-label text-label-md text-light-text hover:bg-light-surface-muted">
-        <Columns3 className="w-base h-base text-light-text-muted" aria-hidden="true" />Columns<span className="font-body text-body-sm text-light-text-muted tabular-nums">{cols.length} of {defs.length}</span>
+        <Columns3 className="w-base h-base text-light-text-muted" aria-hidden="true" />Columns<span className="font-body text-body-sm text-light-text-muted tabular-nums">{cols.length} of {defs.length} optional</span>
       </button>
       {open && (
         <div role="menu" className="absolute right-0 mt-xs w-56 bg-light-surface border border-light-border rounded-md shadow-[0_12px_32px_rgba(16,24,40,0.18)] py-xs z-40">

@@ -1,5 +1,8 @@
 # Windows Desktop Monitoring — Phases 1–7
 
+> **Installing the agent on a PC?** See [docs/INSTALLATION_GUIDE.md](docs/INSTALLATION_GUIDE.md).
+> **Deploying the server (VPS, production + DEV)?** See [docs/SERVER_DEPLOYMENT.md](docs/SERVER_DEPLOYMENT.md).
+
 - **Phase 1 (foundation):** the agent installs and auto-starts, registers the device, sends events and
   heartbeats; the server stores events in Postgres and raises an alert when an agent disconnects.
 - **Phase 2 (screenshots):** a helper in the user's session captures the screen every 2 min; the service

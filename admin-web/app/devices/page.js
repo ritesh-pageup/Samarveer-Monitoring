@@ -118,7 +118,7 @@ export default async function DevicesPage({ searchParams }) {
       </span>
     </span>
   ));
-  const tabs = [['', 'All', counts.all, null], ['online', 'Online', counts.online, 'working'], ['offline', 'Offline', counts.offline, 'offline'], ['setup', 'Needs setup', counts.setup, 'idle'], ['removed', 'Archived & disabled', counts.removed, 'disabled']];
+  const tabs = [['', 'All', counts.all, null], ['online', 'Online', counts.online, 'working'], ['offline', 'Offline', counts.offline, 'offline'], ['setup', 'Needs attention', counts.setup, 'idle'], ['removed', 'Archived & disabled', counts.removed, 'disabled']];
   const yearOf = (d) => new Date(d).toLocaleDateString('en-GB', { timeZone: TZ, year: 'numeric' });
   const when = (d) => (d ? `${dayMonth(d)}${yearOf(d) === yearOf(now) ? '' : ` ${yearOf(d)}`}, ${fmtTime(d)}` : '—');
   const th = 'px-md py-md font-body text-body-sm text-light-text-muted font-normal text-left whitespace-nowrap';
@@ -132,7 +132,7 @@ export default async function DevicesPage({ searchParams }) {
           <h1 className="font-display text-[30px] leading-[38px] font-bold tracking-[-0.5px] text-light-text">Devices</h1>
           <div className="mt-xs flex flex-wrap items-center gap-md">
             <span className="font-body text-body-md text-light-text-muted">
-              {new Date(now).toLocaleDateString('en-GB', { timeZone: TZ, weekday: 'long' })}, {new Date(now).toLocaleDateString('en-GB', { timeZone: TZ, day: '2-digit', month: 'short', year: 'numeric' })}
+              {`${new Date(now).toLocaleDateString('en-GB', { timeZone: TZ, weekday: 'long' })}, ${new Date(now).toLocaleDateString('en-GB', { timeZone: TZ, day: '2-digit', month: 'short', year: 'numeric' })}`}
             </span>
             <span className="inline-flex items-center gap-xs px-sm py-[2px] rounded-full bg-status-working-bg text-status-working-text font-label text-label-sm">
               <span className="w-[6px] h-[6px] rounded-full bg-fill-working animate-pulse" aria-hidden="true" />Live · updated {fmtTime(now)}
@@ -243,7 +243,9 @@ export default async function DevicesPage({ searchParams }) {
 
         {!showRemoved && view === 'cards' && shown.length > 0 && (
           // Live cards: each card streams its PC (240p) while this page is shown; the page switch / leaving stops them.
-          <LiveCardsProvider deviceIds={shown.map((d) => d.id)} enabled={previewSettings().enabled}>
+          // Only PCs that can stream: online, monitored, assigned and not on break (locked / away). The others keep their
+          // screenshot or placeholder instead of a "Connecting live…" that never connects.
+          <LiveCardsProvider deviceIds={shown.filter((d) => d.online && !d.disabled && d.employeeId && d.group !== 'break').map((d) => d.id)} enabled={previewSettings().enabled}>
           <ul className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-base px-lg pb-lg">
             {shown.map((d, i) => {
               const s = seen(d);
@@ -256,13 +258,16 @@ export default async function DevicesPage({ searchParams }) {
                 <li key={d.id} className="relative rounded-lg border border-light-border bg-light-surface flex flex-col hover:shadow-[0_4px_16px_rgba(16,24,40,0.08)]">
                   <Link href={`/devices/${d.id}`} aria-label={`Open ${d.pcName}`} className="absolute inset-0 z-0" />
                   {/* Only the picture is clipped (rounded top corners): the card's "…" menu must be able to extend past the card. */}
-                  <div className={`relative aspect-[16/9] rounded-t-lg overflow-hidden ${d.online && !d.disabled ? 'bg-[#E4E7EC]' : 'bg-light-surface-muted'}`}>
+                  {/* The picture opens the full live view and starts it at once (when the PC can be watched), else the device. */}
+                  <Link href={d.online && !d.disabled && d.employeeId ? `/devices/${d.id}/live?start=1` : `/devices/${d.id}`}
+                    aria-label={d.online && !d.disabled && d.employeeId ? `Watch ${d.pcName} live` : `Open ${d.pcName}`}
+                    className={`relative block aspect-[16/9] rounded-t-lg overflow-hidden ${d.online && !d.disabled ? 'bg-[#E4E7EC]' : 'bg-light-surface-muted'}`}>
                     {src ? <SafeImg src={src} alt="" loading="lazy" className="absolute inset-0 w-full h-full object-cover object-top" fallback={null} />
                       : <span className="absolute inset-0 flex items-center justify-center px-base text-center font-body text-body-md text-light-text-muted">{empty}</span>}
                     <LiveCard deviceId={d.id} />
                     <span className="absolute top-sm left-sm"><StatusPill group={d.group} /></span>
                     {d.online && !d.disabled && d.shotAt && <span className="absolute top-sm right-sm px-sm py-[1px] rounded bg-black/60 text-white font-label text-[11px] tabular-nums">{fmtTime(d.shotAt)}</span>}
-                  </div>
+                  </Link>
                   <div className="p-base flex flex-col gap-base flex-1">
                     <div className="flex items-start justify-between gap-sm">
                       <div className="min-w-0">

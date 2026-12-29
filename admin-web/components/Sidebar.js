@@ -33,7 +33,7 @@ const NAV = [
     title: 'Others',
     items: [
       { href: '/settings', label: 'Settings', icon: Settings },
-      { href: '/help', label: 'Help center', icon: CircleHelp },
+      { href: '/help', label: 'Help centre', icon: CircleHelp },
     ],
   },
 ];
