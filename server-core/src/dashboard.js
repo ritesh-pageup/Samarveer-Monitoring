@@ -9,7 +9,8 @@ import { OFFLINE_AFTER_SECONDS, SHUTDOWN_AFTER_LOGOFF_SECONDS } from './presence
  * Intervals are rebuilt within ~15 s of new events, so this lags reality by about that much.
  */
 export async function liveStatus(pool) {
-  const { rows: devices } = await pool.query(
+  // The two queries are independent: run together (each round trip is ~150 ms from the VPS to the database).
+  const [{ rows: devices }, { rows: intervals }] = await Promise.all([pool.query(
     `SELECT d.id AS device_id, d.machine_name, d.last_seen, NOW() AS db_now,
             (d.status = 'online' AND d.last_seen >= NOW() - make_interval(secs => $1)) AS online,
             e.id AS employee_id, e.name AS employee_name, e.employee_no,
@@ -21,15 +22,15 @@ export async function liveStatus(pool) {
       WHERE d.status <> 'disabled'
       ORDER BY e.name NULLS LAST, d.machine_name`,
     [OFFLINE_AFTER_SECONDS]
-  );
+  ),
   // Intervals of each device's open (running) session, newest first.
-  const { rows: intervals } = await pool.query(
+  pool.query(
     `SELECT i.device_id, i.state, i.started_at, i.ended_at
        FROM monitoring.status_intervals i
        JOIN monitoring.sessions s ON s.id = i.session_id AND s.ended_at IS NULL
        JOIN monitoring.devices d ON d.id = i.device_id AND d.status <> 'disabled'
       ORDER BY i.device_id, i.ended_at DESC`
-  );
+  )]);
   const byDevice = new Map();
   for (const iv of intervals) {
     if (!byDevice.has(iv.device_id)) byDevice.set(iv.device_id, []);

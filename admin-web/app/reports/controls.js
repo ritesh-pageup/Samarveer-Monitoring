@@ -1,6 +1,7 @@
 'use client';
 import { openPicker } from '@/lib/datePicker';
-import { usePathname, useRouter } from 'next/navigation';
+import { usePathname } from 'next/navigation';
+import { useNavRouter as useRouter } from '@/lib/useNavRouter';
 import { useEffect, useRef, useState } from 'react';
 import { CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, Columns3 } from 'lucide-react';
 import SearchSelect from '@/components/SearchSelect';

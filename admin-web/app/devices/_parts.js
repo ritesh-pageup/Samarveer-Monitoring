@@ -1,8 +1,10 @@
 'use client';
-import { usePathname, useRouter } from 'next/navigation';
+import { usePathname } from 'next/navigation';
+import { useNavRouter as useRouter } from '@/lib/useNavRouter';
 import { useEffect, useRef, useState } from 'react';
 import { ChevronDown, MoreHorizontal, RotateCcw, Search } from 'lucide-react';
 import { useDeviceActions } from '@/components/DeviceActions';
+import { usePendingNav } from '@/components/PendingNav';
 
 // Devices list: view switch, filters, sort, and the row / card actions (assign, "…" menu) on the existing device
 // dialogs. Row buttons send a window event; one ActionsHost on the page opens the dialog.
@@ -13,11 +15,13 @@ const EVENT = 'devices:action';
 function usePush(params) {
   const router = useRouter();
   const pathname = usePathname();
+  const nav = usePendingNav(); // inside the list: the list dims while the new one loads
   return (patch) => {
     const next = { ...params, ...patch };
     if (!('page' in patch)) delete next.page;
     const qs = new URLSearchParams(Object.entries(next).filter(([, v]) => v));
-    router.push(qs.size ? `${pathname}?${qs}` : pathname);
+    const href = qs.size ? `${pathname}?${qs}` : pathname;
+    if (nav) nav.navigate(href); else router.push(href);
   };
 }
 

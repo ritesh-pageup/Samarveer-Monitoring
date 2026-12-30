@@ -1,7 +1,8 @@
 'use client';
 import Image from 'next/image';
 import Link from 'next/link';
-import { usePathname, useRouter } from 'next/navigation';
+import { usePathname } from 'next/navigation';
+import { useNavRouter as useRouter } from '@/lib/useNavRouter';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Bell, ChevronsUpDown, CircleHelp, History, LayoutGrid, LogOut, Menu, Monitor, PlaySquare, Search, Settings, User, X, BarChart3,

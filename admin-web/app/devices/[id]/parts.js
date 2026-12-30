@@ -1,6 +1,6 @@
 'use client';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useNavRouter as useRouter } from '@/lib/useNavRouter';
 import { useEffect, useRef, useState } from 'react';
 import { MoreHorizontal, PlaySquare } from 'lucide-react';
 import { useDeviceActions } from '@/components/DeviceActions';

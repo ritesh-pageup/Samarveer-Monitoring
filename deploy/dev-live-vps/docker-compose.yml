@@ -97,6 +97,9 @@ services:
         CSP_EXTRA_SOURCES: https://${DEV_DOMAIN}:8083   # browsers may show screenshots from the dev store
     image: samarveer-monitoring-panel-dev
     restart: unless-stopped
+    # The VPS's own name resolves to 127.0.1.1 inside containers (the VPS's /etc/hosts): reach it on the host
+    # instead, so the panel can call https://<name>:8085 (Samarveer backend) and :8083 like any browser.
+    extra_hosts: ["${DEV_DOMAIN}:host-gateway"]
     env_file: [panel.env]               # your admin-web/.env.local (DEV database, session secret, work rules)
     environment:
       # Everything in .env.local that only works on your PC is replaced here:

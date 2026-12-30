@@ -23,7 +23,9 @@ export async function verifySamarveerLogin(username, password) {
       cache: 'no-store',
     });
   } catch (err) {
-    console.warn(`[login] Samarveer login service failed: ${err?.name || ''} ${err?.message || err}`);
+    // fetch's own message is just "fetch failed": the reason (ECONNREFUSED, ENOTFOUND, certificate, ...) is in cause.
+    const c = err?.cause;
+    console.warn(`[login] Samarveer login service failed (${base}): ${err?.name || ''} ${err?.message || err}${c ? ` <- ${c.code || c.name || ''} ${c.message || ''}` : ''}`);
     return err?.name === 'TimeoutError'
       ? { ok: false, message: 'The Samarveer login service took too long to answer. Try again in a minute.' }
       : { ok: false, message: 'The Samarveer login service is not reachable. Try again in a minute.' };

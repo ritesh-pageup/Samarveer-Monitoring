@@ -1,6 +1,6 @@
 'use client';
 import { openPicker } from '@/lib/datePicker';
-import { useRouter } from 'next/navigation';
+import { useNavRouter as useRouter } from '@/lib/useNavRouter';
 import { useEffect, useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 

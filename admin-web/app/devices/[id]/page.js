@@ -124,7 +124,8 @@ export default async function DevicePage({ params, searchParams }) {
       perfPeriod = resolvePerfPeriod({ mode: 'custom', from: w.from, to: w.to > today ? today : w.to }, today);
     }
   }
-  const [latest, shots, events, audit, perf, employees, inWin] = await Promise.all([
+  // Independent queries start together and are awaited once (each database round trip is ~150 ms from the VPS).
+  const tabDataP = Promise.all([
     tab === 'overview' ? listScreenshots(pool, { deviceId: d.id, limit: 1 }) : [],
     tab === 'screenshots' ? listScreenshots(pool, { deviceId: d.id, from: new Date(now - SHOT_HOURS[win] * 3600000), limit: shotLimit + 1 }) : [],
     tab === 'overview' || tab === 'info' ? deviceEvents(pool, d.id, day, { limit: tab === 'info' ? EVENTS_PER_PAGE : 1, offset: tab === 'info' ? (eventsPage - 1) * EVENTS_PER_PAGE : 0 }) : null,
@@ -134,14 +135,16 @@ export default async function DevicePage({ params, searchParams }) {
     tab === 'screenshots' ? pool.query(`SELECT COUNT(*)::int AS n FROM monitoring.screenshots WHERE device_id = $1 AND captured_at >= NOW() - make_interval(hours => $2)`, [d.id, SHOT_HOURS[win]]).then((r) => r.rows[0].n) : 0,
   ]);
   // Alerts: the same rules as People -> Alerts, for whoever had this PC (badge: open in the last 30 days)
-  const [badgeAlerts, rangeAlerts] = await Promise.all([
+  const alertsP = Promise.all([
     deviceAlerts(pool, d.id, { from: addDays(today, -29), to: today }),
     tab === 'alerts' && !(rangeDays === 30 && rangeOffset === 0) ? deviceAlerts(pool, d.id, { from: rangeFrom, to: rangeTo }) : null,
   ]);
+  const infoP = tab === 'info'
+    ? Promise.all([deviceHistory(pool, d.id), listAudit(pool, { deviceId: d.id, limit: 4 })])
+    : Promise.resolve([null, []]);
+  const [[latest, shots, events, audit, perf, employees, inWin], [badgeAlerts, rangeAlerts], [info, infoAudit]] =
+    await Promise.all([tabDataP, alertsP, infoP]);
   const alertsData = rangeAlerts ?? badgeAlerts;
-  const [info, infoAudit] = tab === 'info'
-    ? await Promise.all([deviceHistory(pool, d.id), listAudit(pool, { deviceId: d.id, limit: 4 })])
-    : [null, []];
   const latestSrc = await sign(latest[0]);
   const shotItems = await Promise.all(shots.slice(0, shotLimit).map(async (s) => {
     const h = Number(fmtTime(s.captured_at).slice(0, 2));

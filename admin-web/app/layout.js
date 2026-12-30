@@ -3,6 +3,8 @@ import { activeLiveSession, liveSettings, liveUsageToday, openAlertsCount, refre
 import { pool } from '@/lib/server';
 import { getAdmin } from '@/lib/session';
 import { initials } from '@/lib/format';
+import { Suspense } from 'react';
+import NavigationProgress from '@/components/NavigationProgress';
 import Sidebar from '@/components/Sidebar';
 import Toaster from '@/components/Toaster';
 import './globals.css';
@@ -40,6 +42,8 @@ export default async function RootLayout({ children }) {
     // hydrates. It applies to these two elements' own attributes only, not to anything inside them.
     <html lang="en" className={`${inter.variable} ${mono.variable}`} suppressHydrationWarning>
       <body className="min-h-screen flex flex-col bg-light-bg text-light-text font-body antialiased" suppressHydrationWarning>
+        {/* Suspense: it reads the search params (needed for pages rendered without them) */}
+        <Suspense fallback={null}><NavigationProgress /></Suspense>
         {nav ? (
           <div className="flex-1 flex flex-col md:flex-row">
             <Sidebar {...nav} />

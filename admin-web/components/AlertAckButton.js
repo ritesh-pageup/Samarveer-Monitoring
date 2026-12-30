@@ -1,6 +1,6 @@
 'use client';
 import { useRouter } from 'next/navigation';
-import { useTransition } from 'react';
+import { useState, useTransition } from 'react';
 import { acknowledgeAlertAction } from '@/app/actions';
 import { toast } from './Toaster';
 
@@ -13,10 +13,18 @@ const LOOKS = {
 /** label: what is being acknowledged, for screen readers (several Acknowledge buttons on one page). */
 export default function AlertAckButton({ alertId, className = '', look = 'button', label }) {
   const router = useRouter();
-  const [pending, start] = useTransition();
+  const [pending, setPending] = useState(false);
+  const [, startRefresh] = useTransition(); // the page refresh runs in the background, it doesn't keep this busy
   return (
     <button type="button" disabled={pending} aria-label={label ? `Acknowledge: ${label}` : undefined}
-      onClick={() => start(async () => { const r = await acknowledgeAlertAction(alertId); toast(r.message, r.ok ? 'info' : 'error'); router.refresh(); })}
+      onClick={async () => {
+        setPending(true);
+        try {
+          const r = await acknowledgeAlertAction(alertId);
+          toast(r.message, r.ok ? 'info' : 'error');
+          if (r.ok) startRefresh(() => router.refresh());
+        } catch { toast('Could not acknowledge the alert. Try again.', 'error'); } finally { setPending(false); }
+      }}
       className={`${LOOKS[look] ?? LOOKS.button} transition-colors duration-150 disabled:opacity-50 shrink-0 ${className}`}>
       {pending ? 'Acknowledging…' : 'Acknowledge'}
     </button>

@@ -87,7 +87,9 @@ export default async function PersonPage({ params, searchParams }) {
   // ---- data for the tab on screen
   const win = SHOT_HOURS[one('win')] ? one('win') : '24h';
   const shotLimit = Math.min(720, Math.max(60, Number.parseInt(one('n'), 10) || 60));
-  const { rows: [{ n: shots24h, inWin }] } = await pool.query(
+  // The queries below don't depend on each other: they start together and are awaited once (each round trip to the
+  // database is ~150 ms from the VPS, so waiting for them one by one added up to most of the page's load time).
+  const shotCountP = pool.query(
     `SELECT COUNT(*)::int AS n, (COUNT(*) FILTER (WHERE captured_at >= NOW() - make_interval(hours => $2)))::int AS "inWin"
        FROM monitoring.screenshots WHERE employee_id = $1 AND captured_at >= NOW() - INTERVAL '24 hours'`, [e.id, SHOT_HOURS[win]]);
   // Alerts & audit: a window of 7 / 30 / 90 days ending today, or `ao` windows earlier
@@ -102,15 +104,14 @@ export default async function PersonPage({ params, searchParams }) {
     : `${new Date(`${rangeFrom}T00:00:00Z`).toLocaleDateString('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'short' })} – ${new Date(`${rangeTo}T00:00:00Z`).toLocaleDateString('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric' })}`;
   // open alerts (last 30 days) for the tab badge; the Alerts tab uses its own window
   const badgeFrom = addDays(today, -29);
-  const [badgeAlerts, rangeAlerts, history, allPcs] = await Promise.all([
+  const alertsP = Promise.all([
     personAlerts(pool, e.id, { from: badgeFrom, to: today }),
     tab === 'alerts' && !(rangeDays === 30 && rangeOffset === 0) ? personAlerts(pool, e.id, { from: rangeFrom, to: rangeTo }) : null,
     tab === 'devices' ? assignmentHistory(pool, e.id) : [],
     tab === 'devices' ? listDevices(pool) : [],
   ]);
-  const alertsData = rangeAlerts ?? badgeAlerts;
   const currentPcs = data.devices.filter((d) => d.current && !d.archived);
-  const pcShots = tab === 'devices' ? await Promise.all(currentPcs.map(async (d) => {
+  const pcShotsP = tab === 'devices' ? Promise.all(currentPcs.map(async (d) => {
     const [last] = await listScreenshots(pool, { deviceId: d.id, employeeId: e.id, limit: 1 });
     const { rows: [{ n }] } = await pool.query(
       `SELECT COUNT(*)::int AS n FROM monitoring.screenshots WHERE device_id = $1 AND employee_id = $2 AND captured_at >= $3`,
@@ -118,15 +119,15 @@ export default async function PersonPage({ params, searchParams }) {
     const bucket = process.env.S3_BUCKET;
     const src = last && bucket ? await presignScreenshotView(s3, bucket, last.s3_key).catch(() => null) : null;
     return { last, today: n, src };
-  })) : [];
-  const [latestShot, shots, events, audit] = await Promise.all([
+  })) : Promise.resolve([]);
+  const tabDataP = Promise.all([
     tab === 'overview' ? listScreenshots(pool, { employeeId: e.id, limit: 1 }) : [],
     tab === 'screenshots' ? listScreenshots(pool, { employeeId: e.id, from: new Date(now - SHOT_HOURS[win] * 3600000), limit: shotLimit + 1 }) : [],
     tab === 'overview' && pc ? deviceEvents(pool, pc.id, day, { limit: 1 }) : null,
     tab === 'alerts' ? personAudit(pool, e.id, { from: rangeStart, to: rangeEnd }) : [],
   ]);
   // Performance: Day / Week / Month / Custom around the chosen day
-  let perf = null; let perfPeriod = null;
+  let perfPeriod = null;
   if (tab === 'performance') {
     const mode = ['day', 'week', 'month', 'custom'].includes(one('pm')) ? one('pm') : 'day';
     try {
@@ -135,8 +136,11 @@ export default async function PersonPage({ params, searchParams }) {
       perfPeriod = resolvePerfPeriod({ mode: 'week', day }, today);
       perfPeriod = resolvePerfPeriod({ mode: 'custom', from: perfPeriod.from, to: perfPeriod.to > today ? today : perfPeriod.to }, today);
     }
-    perf = await employeePerformance(pool, e.id, perfPeriod);
   }
+  const perfP = perfPeriod ? employeePerformance(pool, e.id, perfPeriod) : Promise.resolve(null);
+  const [{ rows: [{ n: shots24h, inWin }] }, [badgeAlerts, rangeAlerts, history, allPcs], pcShots, [latestShot, shots, events, audit], perf] =
+    await Promise.all([shotCountP, alertsP, pcShotsP, tabDataP, perfP]);
+  const alertsData = rangeAlerts ?? badgeAlerts;
   const bucket = process.env.S3_BUCKET;
   const sign = async (s) => (bucket ? presignScreenshotView(s3, bucket, s.s3_key).catch(() => null) : null);
   const latestSrc = latestShot[0] ? await sign(latestShot[0]) : null;

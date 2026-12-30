@@ -1,6 +1,7 @@
 'use client';
 import Link from 'next/link';
-import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { usePathname, useSearchParams } from 'next/navigation';
+import { useNavRouter as useRouter } from '@/lib/useNavRouter';
 import { Fragment, useMemo, useState } from 'react';
 import { ChevronDown, ChevronRight, Search } from 'lucide-react';
 import { Avatar } from '../_dashboard/ui';

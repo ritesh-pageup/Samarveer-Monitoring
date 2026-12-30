@@ -13,7 +13,8 @@ DOMAIN="${1:-}"
 TRAEFIK_DIR="${TRAEFIK_DIR:-/docker/traefik}"
 PANEL_PORT=8082
 S3_PORT=8083
-DEV_SAMARVEER_API_URL_DEFAULT="https://sapbackend-dev-app.delightfulsand-6f4c0779.centralindia.azurecontainerapps.io"
+# Default: the Samarveer DEV backend on this VPS (sap-backend-dev, :8085). Set DEV_SAMARVEER_API_URL in .env to use another.
+DEV_SAMARVEER_API_URL_DEFAULT="https://$DOMAIN:8085"
 if [[ -z "$DOMAIN" || "$DOMAIN" == *"/"* || "$DOMAIN" == *":"* || "$DOMAIN" == -* ]]; then
   echo "Usage: sudo bash setup-dev.sh <name>   e.g. sudo bash setup-dev.sh srv2302222.hstgr.cloud" >&2; exit 1
 fi

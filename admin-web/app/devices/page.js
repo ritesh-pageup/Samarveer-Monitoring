@@ -5,6 +5,7 @@ import { pool, s3 } from '@/lib/server';
 import { dur, fmtTime, initials } from '@/lib/format';
 import SafeImg from '@/components/SafeImg';
 import AutoRefresh from '../auto-refresh';
+import { NavTabs, PendingNavProvider, PendingRegion } from '@/components/PendingNav';
 import { Avatar, Dot, StatusPill } from '../_dashboard/ui';
 import { ActionsHost, AssignLink, CardMenu, DeviceFilters, RestoreButton, SortSelect, ViewSwitch } from './_parts';
 import { LiveCard, LiveCardsProvider } from './live-cards';
@@ -142,20 +143,16 @@ export default async function DevicesPage({ searchParams }) {
         <ViewSwitch params={params} view={view} />
       </div>
 
+      <PendingNavProvider>
       <section className="bg-light-surface border border-light-border rounded-lg flex flex-col min-w-0" aria-label="PCs">
         <div className="px-lg pt-lg pb-md flex flex-col gap-base">
           <DeviceFilters params={params} departments={designations.filter((d) => deptIds.has(d.id))} hasNoDepartment={all.some((d) => d.employeeId && !d.designationId)}
             branches={branches.filter((b) => branchIds.has(b.id))} hasNoBranch={all.some((d) => d.employeeId && !d.branchId)}
             osList={[...new Set(all.map((d) => d.os.family))].sort()} agents={[...new Set(all.map((d) => ver(d.agentVersion)).filter((v) => v !== '—'))].sort().reverse()} />
           <div className="flex flex-wrap items-center justify-between gap-sm">
-            <nav aria-label="Status" className="inline-flex flex-wrap rounded-lg bg-light-surface-muted border border-light-border p-[3px]">
-              {tabs.map(([k, l, n, dot]) => (
-                <Link key={k || 'all'} href={statusHref(k)} aria-current={status === k ? 'page' : undefined}
-                  className={`inline-flex items-center gap-xs px-md py-xs rounded-md font-label text-label-md ${status === k ? 'bg-light-surface text-light-text shadow-[0_1px_2px_rgba(16,24,40,0.08)]' : 'text-light-text-muted hover:text-light-text'}`}>
-                  {dot && <Dot group={dot} />}{l}<span className="text-light-text-muted font-normal tabular-nums">{n}</span>
-                </Link>
-              ))}
-            </nav>
+            {/* Switches at once: the clicked tab turns active and the list dims until the new list arrives */}
+            <NavTabs label="Status" active={status}
+              items={tabs.map(([k, l, n, dot]) => ({ key: k, label: l, count: n, href: statusHref(k), icon: dot ? <Dot group={dot} /> : null }))} />
             <div className="flex items-center gap-md">
               <span className="font-body text-body-md text-light-text-muted tabular-nums">{showRemoved ? removed.length : list.length} PC{(showRemoved ? removed.length : list.length) === 1 ? '' : 's'}</span>
               {!showRemoved && <SortSelect params={params} />}
@@ -163,6 +160,7 @@ export default async function DevicesPage({ searchParams }) {
           </div>
         </div>
 
+        <PendingRegion>
         {showRemoved && (removed.length === 0 ? (
           <p className="px-lg py-2xl text-center font-body text-body-md text-light-text-muted border-t border-light-border">
             {removedRows.length ? 'No archived or disabled PC matches this search.' : 'No archived or disabled PCs.'}
@@ -314,7 +312,9 @@ export default async function DevicesPage({ searchParams }) {
             </nav>
           )}
         </div>}
+        </PendingRegion>
       </section>
+      </PendingNavProvider>
     </main>
   );
 }

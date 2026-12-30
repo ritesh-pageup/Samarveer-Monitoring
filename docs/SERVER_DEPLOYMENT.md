@@ -11,7 +11,7 @@ This guide covers how to install, update and run Samarveer Monitoring:
 ## 1. Overview
 
 ```
- Employee PCs (agent)                      Hostinger VPS  srv2302222.hstgr.cloud (201.58.243.56)
+ Employee PCs (agent)                      Hostinger VPS  srv2302222.hstgr.cloud (62.72.56.215)
  ┌──────────────────┐   HTTPS              ┌─────────────────────────────────────────────────────┐
  │ Samarveer        │ ───────────────────► │ Traefik (80/443, certificates)                       │
  │ Monitoring Agent │                      │  ├─ :8081  PRODUCTION  panel + live view (/signal)   │
@@ -77,12 +77,12 @@ npm run migrate:prod           # apply (reads admin-web\.env.production.local)
 1. **Build the bundle on your PC** (`Monitoring` folder). It holds the code only: no `node_modules`, builds or secrets.
    ```powershell
    powershell -ExecutionPolicy Bypass -File deploy\live-vps\pack.ps1
-   scp dist\samarveer-vps.tar.gz root@201.58.243.56:/opt/
-   ssh root@201.58.243.56 "mkdir -p /opt/samarveer && tar -xzf /opt/samarveer-vps.tar.gz -C /opt/samarveer"
+   scp dist\samarveer-vps.tar.gz root@62.72.56.215:/opt/
+   ssh root@62.72.56.215 "mkdir -p /opt/samarveer && tar -xzf /opt/samarveer-vps.tar.gz -C /opt/samarveer"
    ```
 2. **Copy the production settings.** Needed the first time, and whenever `.env.production.local` changes:
    ```powershell
-   scp admin-web\.env.production.local root@201.58.243.56:/opt/samarveer/live-vps/panel.env
+   scp admin-web\.env.production.local root@62.72.56.215:/opt/samarveer/live-vps/panel.env
    ```
    Check that `SAMARVEER_API_URL` in it is the **production** backend:
    `https://sapbackend-app.greenmeadow-2c5f7966.centralindia.azurecontainerapps.io`.
@@ -113,7 +113,7 @@ The DEV copy is completely separate from production: its own database, logins, s
 
 1. **On your PC:** build and copy the bundle as in 3.2 step 1, then copy the dev settings:
    ```powershell
-   scp admin-web\.env.local root@201.58.243.56:/opt/samarveer/dev-live-vps/panel.env
+   scp admin-web\.env.local root@62.72.56.215:/opt/samarveer/dev-live-vps/panel.env
    ```
    The setup replaces whatever in `.env.local` only works on your PC: LocalStack, `localhost` addresses, LAN live view.
 2. **On the VPS:**

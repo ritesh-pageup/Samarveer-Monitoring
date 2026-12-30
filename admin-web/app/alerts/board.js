@@ -15,7 +15,11 @@ const PER = 25;
 
 export default function AlertsBoard({ rows, types }) {
   const router = useRouter();
-  const [pending, start] = useTransition();
+  // Each alert has its own state: acknowledging one never locks the others. The page refresh after it runs in a
+  // background transition (it can take a few seconds from the VPS) and isn't waited for.
+  const [, startRefresh] = useTransition();
+  const [busy, setBusy] = useState(() => new Set());   // rowKeys being acknowledged right now
+  const [done, setDone] = useState(() => new Set());   // rowKeys acknowledged here, until the refreshed list arrives
   const [tab, setTab] = useState(rows.some((r) => r.open) ? 'open' : 'all');
   const [type, setType] = useState('');
   const [q, setQ] = useState('');
@@ -26,13 +30,26 @@ export default function AlertsBoard({ rows, types }) {
     && (!q || `${r.who ?? ''} ${r.pcName ?? ''} ${r.title}`.toLowerCase().includes(q.toLowerCase()))), [rows, tab, type, q]);
   const pages = Math.max(1, Math.ceil(list.length / PER));
   const cur = Math.min(page, pages);
-  const run = (fn, after) => start(async () => { const r = await fn(); toast(r.message, r.ok ? 'info' : 'error'); if (r.ok) after?.(); router.refresh(); });
-  const ack = (r) => (r.alertId ? run(() => acknowledgeAlertAction(r.alertId)) : (setNote(''), setAcking(r)));
+  const mark = (setter, key, on) => setter((cur) => { const n = new Set(cur); if (on) n.add(key); else n.delete(key); return n; });
+  const run = async (key, fn, after) => {
+    if (busy.has(key)) return;
+    mark(setBusy, key, true);
+    try {
+      const r = await fn();
+      toast(r.message, r.ok ? 'info' : 'error');
+      if (r.ok) { mark(setDone, key, true); after?.(); startRefresh(() => router.refresh()); }
+    } catch {
+      toast('Could not acknowledge the alert. Try again.', 'error');
+    } finally {
+      mark(setBusy, key, false);
+    }
+  };
+  const ack = (r) => (r.alertId ? run(r.rowKey, () => acknowledgeAlertAction(r.alertId)) : (setNote(''), setAcking(r)));
   return (
     <section className="bg-light-surface border border-light-border rounded-lg flex flex-col">
       <div className="flex flex-wrap items-center justify-between gap-sm px-lg pt-lg pb-md">
         <div role="tablist" aria-label="Alerts filter" className={segBox}>
-          {[['open', `Open ${rows.filter((r) => r.open).length}`], ['all', `All ${rows.length}`]].map(([k, l]) => (
+          {[['open', `Open ${rows.filter((r) => r.open && !done.has(r.rowKey)).length}`], ['all', `All ${rows.length}`]].map(([k, l]) => (
             <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => { setTab(k); setPage(1); }} className={segBtn(tab === k)}>{l}</button>
           ))}
         </div>
@@ -75,7 +92,8 @@ export default function AlertsBoard({ rows, types }) {
                 <span className="min-w-0"><span className="block font-label text-label-lg text-light-text">{r.title}</span><span className="block font-body text-body-sm text-light-text-muted">{r.sub}</span></span>
               </span>
               <span className="md:justify-self-end">
-                {r.open ? <button type="button" disabled={pending} onClick={() => ack(r)} aria-label={`Acknowledge: ${r.title}${r.who ? ` (${r.who})` : r.pcName ? ` (${r.pcName})` : ''}`} className="px-base py-xs rounded-md bg-light-text text-light-surface font-label text-label-md hover:opacity-90 disabled:opacity-50">Acknowledge</button>
+                {r.open && done.has(r.rowKey) ? <span className="inline-flex items-center gap-xs font-body text-body-sm text-light-text-muted"><Check className="w-[14px] h-[14px] text-status-working-text" aria-hidden="true" />Acknowledged just now</span>
+                  : r.open ? <button type="button" disabled={busy.has(r.rowKey)} onClick={() => ack(r)} aria-label={`Acknowledge: ${r.title}${r.who ? ` (${r.who})` : r.pcName ? ` (${r.pcName})` : ''}`} className="px-base py-xs rounded-md bg-light-text text-light-surface font-label text-label-md hover:opacity-90 disabled:opacity-50">{busy.has(r.rowKey) ? 'Acknowledging…' : 'Acknowledge'}</button>
                   : r.ackText ? <span className="inline-flex items-center gap-xs font-body text-body-sm text-light-text-muted"><Check className="w-[14px] h-[14px] text-status-working-text" aria-hidden="true" />{r.ackText}</span>
                     : <span className="font-body text-body-sm text-light-text-muted">{r.closedText}</span>}
               </span>
@@ -107,8 +125,8 @@ export default function AlertsBoard({ rows, types }) {
             </label>
             <div className="flex justify-end gap-sm">
               <button type="button" onClick={() => setAcking(null)} className="px-base py-sm rounded-md border border-light-border font-label text-label-md">Cancel</button>
-              <button type="button" disabled={pending} onClick={() => run(() => acknowledgePersonAlertAction(acking.employeeId, acking.key, note), () => setAcking(null))}
-                className="px-base py-sm rounded-md bg-light-text text-light-surface font-label text-label-md disabled:opacity-50">{pending ? 'Acknowledging…' : 'Acknowledge'}</button>
+              <button type="button" disabled={busy.has(acking.rowKey)} onClick={() => run(acking.rowKey, () => acknowledgePersonAlertAction(acking.employeeId, acking.key, note), () => setAcking(null))}
+                className="px-base py-sm rounded-md bg-light-text text-light-surface font-label text-label-md disabled:opacity-50">{busy.has(acking.rowKey) ? 'Acknowledging…' : 'Acknowledge'}</button>
             </div>
           </div>
         </div>

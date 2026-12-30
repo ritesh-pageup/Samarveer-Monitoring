@@ -19,9 +19,9 @@ Both sit behind the VPS's Traefik (`/docker/traefik`). The setup adds the entry 
 On your PC, in the `Monitoring` folder:
 ```powershell
 powershell -ExecutionPolicy Bypass -File deploy\live-vps\pack.ps1
-scp dist\samarveer-vps.tar.gz root@201.58.243.56:/opt/
-ssh root@201.58.243.56 "tar -xzf /opt/samarveer-vps.tar.gz -C /opt/samarveer"
-scp admin-web\.env.local root@201.58.243.56:/opt/samarveer/dev-live-vps/panel.env
+scp dist\samarveer-vps.tar.gz root@62.72.56.215:/opt/
+ssh root@62.72.56.215 "tar -xzf /opt/samarveer-vps.tar.gz -C /opt/samarveer"
+scp admin-web\.env.local root@62.72.56.215:/opt/samarveer/dev-live-vps/panel.env
 ```
 On the VPS:
 ```bash

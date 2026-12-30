@@ -1,5 +1,5 @@
 'use client';
-import { useRouter } from 'next/navigation';
+import { useNavRouter as useRouter } from '@/lib/useNavRouter';
 import { useMemo, useState, useTransition } from 'react';
 import { AlertTriangle, Check, Copy, KeyRound, Search, X } from 'lucide-react';
 import { archiveDeviceAction, requestScreenshotAction, restoreDeviceAction, saveDeviceAction, toggleDeviceAction } from '@/app/actions';

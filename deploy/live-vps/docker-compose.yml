@@ -104,6 +104,9 @@ services:
       dockerfile: admin-web/Dockerfile
     image: samarveer-monitoring-panel
     restart: unless-stopped
+    # The VPS's own name resolves to 127.0.1.1 inside containers (the VPS's /etc/hosts): reach it on the host
+    # instead, so SAMARVEER_API_URL=https://<name>:8084 (the backend on this VPS) works.
+    extra_hosts: ["${LIVE_DOMAIN}:host-gateway"]
     env_file: [panel.env]
     environment:
       # Live view always uses this VPS's signaling + TURN (overrides any LIVE_* / KVS lines in panel.env).

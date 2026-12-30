@@ -1,6 +1,7 @@
 'use client';
 import Link from 'next/link';
-import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { usePathname, useSearchParams } from 'next/navigation';
+import { useNavRouter as useRouter } from '@/lib/useNavRouter';
 import { useEffect, useMemo, useRef, useState, useTransition } from 'react';
 import { CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, Copy, X } from 'lucide-react';
 import { acknowledgeAlertAction, acknowledgePersonAlertAction, assignDeviceToEmployeeAction, unassignDeviceAction } from '@/app/actions';
@@ -14,15 +15,28 @@ const btnDark = 'px-base py-sm rounded-md bg-light-text text-light-surface font-
 const segBox = 'inline-flex rounded-lg bg-light-surface-muted border border-light-border p-[3px]';
 const segBtn = (on) => `px-md py-xs rounded-md font-label text-label-md whitespace-nowrap ${on ? 'bg-light-surface text-light-text shadow-[0_1px_2px_rgba(16,24,40,0.08)]' : 'text-light-text-muted hover:text-light-text'}`;
 
+/**
+ * [pending, run(fn, after)]: pending only while the server action runs. The page refresh after it happens in a
+ * background transition: it can take a few seconds from the VPS and must not keep every button disabled.
+ */
 function useAction() {
   const router = useRouter();
-  const [pending, start] = useTransition();
-  const run = (fn, after) => start(async () => {
-    const r = await fn();
-    toast(r.message, r.ok ? 'info' : 'error');
-    if (r.ok) after?.();
-    router.refresh();
-  });
+  const [pending, setPending] = useState(false);
+  const [, startRefresh] = useTransition();
+  const run = async (fn, after) => {
+    setPending(true);
+    try {
+      const r = await fn();
+      toast(r.message, r.ok ? 'info' : 'error');
+      if (r.ok) { after?.(); startRefresh(() => router.refresh()); }
+      return r;
+    } catch {
+      toast('Something went wrong. Try again.', 'error');
+      return null;
+    } finally {
+      setPending(false);
+    }
+  };
   return [pending, run];
 }
 
@@ -132,9 +146,19 @@ export function PersonAlertList({ employeeId, rows, subtitle = 'Raised by the ru
   const [acking, setAcking] = useState(null);
   const [note, setNote] = useState('');
   const [pending, run] = useAction();
+  // Per alert: only the clicked one waits; once acknowledged it says so at once (before the refreshed list arrives).
+  const [busy, setBusy] = useState(null);
+  const [done, setDone] = useState(() => new Set());
+  const keyOf = (r) => r.rowKey ?? r.key;
+  const ackRow = async (r, fn, after) => {
+    setBusy(keyOf(r));
+    const res = await run(fn, after);
+    setBusy(null);
+    if (res?.ok) setDone((cur) => new Set(cur).add(keyOf(r)));
+  };
   const list = tab === 'open' ? rows.filter((r) => r.open) : rows;
   const ack = (r) => {
-    if (r.alertId) run(() => acknowledgeAlertAction(r.alertId));
+    if (r.alertId) ackRow(r, () => acknowledgeAlertAction(r.alertId));
     else { setNote(''); setAcking(r); }
   };
   return (
@@ -165,8 +189,10 @@ export function PersonAlertList({ employeeId, rows, subtitle = 'Raised by the ru
                 </span>
               </span>
               <span className="col-span-2 md:col-span-1 md:justify-self-end">
-                {r.open ? (
-                  <button type="button" disabled={pending} onClick={() => ack(r)} className={`${btnDark} py-xs`}>Acknowledge</button>
+                {r.open && done.has(keyOf(r)) ? (
+                  <span className="inline-flex items-center gap-xs font-body text-body-sm text-light-text-muted"><Check className="w-[14px] h-[14px] text-status-working-text" aria-hidden="true" />Acknowledged just now</span>
+                ) : r.open ? (
+                  <button type="button" disabled={busy === keyOf(r)} onClick={() => ack(r)} className={`${btnDark} py-xs`}>{busy === keyOf(r) ? 'Acknowledging…' : 'Acknowledge'}</button>
                 ) : r.ackText ? (
                   <span className="inline-flex items-center gap-xs font-body text-body-sm text-light-text-muted"><Check className="w-[14px] h-[14px] text-status-working-text" aria-hidden="true" />{r.ackText}</span>
                 ) : <span className="font-body text-body-sm text-light-text-muted">{r.closedText}</span>}
@@ -181,7 +207,7 @@ export function PersonAlertList({ employeeId, rows, subtitle = 'Raised by the ru
           <NoteField value={note} onChange={setNote} placeholder="e.g. On leave, informed the manager" />
           <div className="flex justify-end gap-sm">
             <button type="button" onClick={() => setAcking(null)} className={btnLight}>Cancel</button>
-            <button type="button" disabled={pending} onClick={() => run(() => acknowledgePersonAlertAction(acking.employeeId ?? employeeId, acking.key, note), () => setAcking(null))} className={btnDark}>
+            <button type="button" disabled={pending} onClick={() => ackRow(acking, () => acknowledgePersonAlertAction(acking.employeeId ?? employeeId, acking.key, note), () => setAcking(null))} className={btnDark}>
               {pending ? 'Acknowledging…' : 'Acknowledge'}
             </button>
           </div>

@@ -1,5 +1,6 @@
 'use client';
-import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { usePathname, useSearchParams } from 'next/navigation';
+import { useNavRouter as useRouter } from '@/lib/useNavRouter';
 import { useEffect, useMemo, useState } from 'react';
 import { Camera, ChevronLeft, ChevronRight, ChevronUp, Clock, X } from 'lucide-react';
 import SafeImg from '@/components/SafeImg';
@@ -177,7 +178,7 @@ export default function ScreenshotsTab({ name, pc, data }) {
             <button type="button" aria-label="Older screenshot" onClick={(e) => { e.stopPropagation(); setLightbox((i) => i + 1); }}
               className="absolute right-base top-1/2 -translate-y-1/2 inline-flex items-center justify-center w-[40px] h-[40px] rounded-full bg-white/10 text-white hover:bg-white/20"><ChevronRight className="w-lg h-lg" aria-hidden="true" /></button>
           )}
-          <SafeImg src={shot.src} alt={`Screenshot of ${name} at ${shot.time}`} onClick={(e) => e.stopPropagation()}
+          <SafeImg loading="eager" src={shot.src} alt={`Screenshot of ${name} at ${shot.time}`} onClick={(e) => e.stopPropagation()}
             className="max-w-5xl w-full max-h-[80vh] object-contain rounded-lg border border-white/10"
             fallback={<p className="font-body text-body-md text-white">This screenshot is no longer available.</p>} />
           <p className="flex flex-wrap items-center justify-center gap-sm font-body text-body-md text-white/90 tabular-nums" onClick={(e) => e.stopPropagation()}>
